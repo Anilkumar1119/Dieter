@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import AdminDashboard from './dashboard/AdminDashboard'
 import AdminSetup from './AdminSetup'
+import AdminRecover from './AdminRecover'
 import MemberDashboard from './dashboard/MemberDashboard'
 import GoogleButton from './GoogleButton'
 
@@ -162,4 +163,4 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{window.location.pathname === '/admin/setup' ? <AdminSetup /> : <App />}</StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode>{window.location.pathname === '/admin/setup' ? <AdminSetup /> : window.location.pathname === '/admin/recover' ? <AdminRecover /> : <App />}</StrictMode>)
