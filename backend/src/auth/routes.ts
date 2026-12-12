@@ -1,8 +1,8 @@
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import express, { type RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { SignJWT, jwtVerify } from 'jose'
+import { SignJWT, createRemoteJWKSet, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { Prisma, type PrismaClient, type UserRole } from '../generated/prisma/client.js'
 import type { EmailVerification } from './email.js'
@@ -33,6 +33,7 @@ const sent = 'If this email belongs to an eligible member, a code is on its way.
 const emailUnavailable = 'Email verification is unavailable. Ask the gym to check its email setup.'
 const purpose = 'SETUP' as const
 const sessionIssuer = 'gym-member-management'
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 
 export function protectAccountRequests(origin: string): RequestHandler {
   return (request, response, next) => {
@@ -49,11 +50,12 @@ export function protectAccountRequests(origin: string): RequestHandler {
 
 export function createAuth(
   database: PrismaClient,
-  options: { secret: Uint8Array; origin: string; secure: boolean; email?: EmailVerification },
+  options: { secret: Uint8Array; origin: string; secure: boolean; email?: EmailVerification; googleClientId?: string },
 ) {
   const router = express.Router()
   const cookieName = options.secure ? '__Host-gym_session' : 'gym_session'
   const cookie = { httpOnly: true, secure: options.secure, sameSite: 'lax' as const, path: '/' }
+  const googleNonceCookie = options.secure ? '__Host-airfit_google_nonce' : 'airfit_google_nonce'
   const dummyHash = bcrypt.hashSync(randomUUID(), 12)
 
   const requireSession: RequestHandler = async (request, response, next) => {
@@ -139,6 +141,27 @@ export function createAuth(
       .setIssuedAt().setExpirationTime(Math.floor(session.expiresAt.getTime() / 1000)).sign(options.secret)
     response.cookie(cookieName, token, { ...cookie, maxAge: sessionDuration * 1000 })
     response.json({ account: { id: user.id, role: user.role, phone: user.phone } })
+  }
+
+  async function googleIdentity(request: express.Request, response: express.Response) {
+    if (!options.googleClientId) return null
+    const input = z.object({ credential: z.string().min(100).max(4096) }).safeParse(request.body)
+    const nonce = request.headers.cookie?.split(';').map((part) => part.trim())
+      .find((part) => part.startsWith(googleNonceCookie + '='))?.slice(googleNonceCookie.length + 1)
+    response.clearCookie(googleNonceCookie, cookie)
+    if (!input.success || !nonce || !/^[a-f0-9]{64}$/.test(nonce)) return null
+    try {
+      const { payload } = await jwtVerify(input.data.credential, googleKeys, {
+        algorithms: ['RS256'], issuer: ['accounts.google.com', 'https://accounts.google.com'],
+        audience: options.googleClientId,
+      })
+      const parsed = memberEmail.safeParse(payload.email)
+      if (payload.nonce !== nonce || payload.email_verified !== true || !parsed.success ||
+          typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255) return null
+      const domain = parsed.data.split('@')[1]
+      return { email: parsed.data, sub: payload.sub,
+        authoritative: domain === 'gmail.com' || (typeof payload.hd === 'string' && payload.hd.toLowerCase() === domain) }
+    } catch { return null }
   }
 
   function digestCode(deliveryId: string, code: string) {
@@ -337,6 +360,56 @@ export function createAuth(
     })
     if (!active) { response.status(401).json({ error: 'Email or password is incorrect.' }); return }
     await sendSession(response, active, user)
+  })
+  router.get('/google/config', limit(30), (_request, response) => {
+    if (!options.googleClientId) { response.json({ clientId: null }); return }
+    const nonce = randomBytes(32).toString('hex')
+    response.cookie(googleNonceCookie, nonce, { ...cookie, maxAge: 5 * 60_000 })
+    response.json({ clientId: options.googleClientId, nonce })
+  })
+  router.post('/member/google/login', limit(15), async (request, response) => {
+    if (!options.googleClientId) { response.status(503).json({ error: 'Google sign-in is not configured.' }); return }
+    const identity = await googleIdentity(request, response)
+    if (!identity) { response.status(401).json({ error: 'Google sign-in could not be verified. Try again.' }); return }
+    const user = await database.user.findFirst({ where: { role: 'MEMBER', active: true,
+      member: { loginEmail: identity.email, archivedAt: null } }, select: { id: true, role: true, phone: true, googleSubject: true } })
+    if (!user || (user.googleSubject && user.googleSubject !== identity.sub) ||
+        (!user.googleSubject && !identity.authoritative)) {
+      response.status(401).json({ error: 'This Google account is not linked to an eligible member. Use your registered email or sign in with a password to link it.' })
+      return
+    }
+    try {
+      const session = await database.$transaction(async (transaction) => {
+        const locked = await transaction.user.updateMany({ where: { id: user.id, role: 'MEMBER', active: true,
+          googleSubject: user.googleSubject ?? null, member: { loginEmail: identity.email, archivedAt: null } },
+        data: { googleSubject: identity.sub, accountActivatedAt: new Date(), updatedAt: new Date() } })
+        if (!locked.count) return null
+        return transaction.session.create({ data: { userId: user.id, expiresAt: new Date(Date.now() + sessionDuration * 1000) } })
+      })
+      if (!session) { response.status(401).json({ error: 'This member account changed. Try again.' }); return }
+      await sendSession(response, session, user)
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        response.status(401).json({ error: 'This Google account is already linked to another member.' }); return
+      }
+      throw error
+    }
+  })
+  router.post('/member/google/link', requireSession, requireRole('MEMBER'), limit(15), async (request, response) => {
+    if (!options.googleClientId) { response.status(503).json({ error: 'Google sign-in is not configured.' }); return }
+    const identity = await googleIdentity(request, response)
+    if (!identity) { response.status(401).json({ error: 'Google sign-in could not be verified. Try again.' }); return }
+    try {
+      const updated = await database.user.updateMany({ where: { id: response.locals.account.id, role: 'MEMBER', active: true,
+        member: { loginEmail: identity.email, archivedAt: null } }, data: { googleSubject: identity.sub } })
+      if (!updated.count) { response.status(403).json({ error: 'Use the Google account with your registered member email.' }); return }
+      response.json({ message: 'Google sign-in is connected to your member account.' })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        response.status(409).json({ error: 'This Google account is already connected to another member.' }); return
+      }
+      throw error
+    }
   })
   router.get('/me', requireSession, (_request, response) => response.json({ account: response.locals.account }))
   router.post('/logout', requireSession, async (_request, response) => {

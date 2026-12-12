@@ -235,7 +235,7 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
         // Lock the user first, in the same order as code verification.
         await tx.user.update({
           where: { id: record.userId },
-          data: { phone: number, ...(emailChanged ? { accountActivatedAt: null, passwordHash: null } : {}) },
+          data: { phone: number, ...(emailChanged ? { accountActivatedAt: null, passwordHash: null, googleSubject: null } : {}) },
         })
       }
       if (emailChanged) {

@@ -4,6 +4,7 @@ import './styles.css'
 import AdminDashboard from './dashboard/AdminDashboard'
 import AdminSetup from './AdminSetup'
 import MemberDashboard from './dashboard/MemberDashboard'
+import GoogleButton from './GoogleButton'
 
 type Account = { id: string; role: 'ADMIN' | 'MEMBER'; phone: string }
 type Result = { account?: Account; message?: string; error?: string }
@@ -86,7 +87,11 @@ function App() {
       await request('/logout', {})
       setAccount(undefined)
     }) }
-    return account.role === 'ADMIN' ? <AdminDashboard {...dashboardProps} /> : <MemberDashboard {...dashboardProps} />
+    return account.role === 'ADMIN' ? <AdminDashboard {...dashboardProps} /> : <MemberDashboard {...dashboardProps}
+      onGoogleCredential={async (credential) => {
+        const result = await request('/member/google/link', { credential })
+        return result.message ?? 'Google account connected.'
+      }} />
   }
 
   return (
@@ -136,6 +141,13 @@ function App() {
                   className="font-medium text-emerald-900 underline" onClick={() => void run(requestCode)}>Send another code</button>}
               </div>
             </form>
+            {!adminSignIn && mode === 'login' && <div className="mt-6 border-t border-slate-200 pt-6">
+              <p className="mb-3 text-sm text-slate-700">Or use the Google account with your registered member email.</p>
+              <GoogleButton onCredential={async (credential) => {
+                const result = await request('/member/google/login', { credential })
+                setAccount(result.account)
+              }} />
+            </div>}
             <nav aria-label="Account options" className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-emerald-900 underline">
               {adminSignIn ? <><a href="/admin/setup">Create first admin account</a><a href="/member/login">Member sign in</a></> : <>
                 {(['login', 'activate', 'reset'] as const).filter((item) => item !== mode).map((item) => <button key={item} type="button" onClick={() => { setMode(item); setCodeSent(false); setError(''); setNotice('') }}>

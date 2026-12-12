@@ -57,6 +57,7 @@ model User {
   role             UserRole
   phone            String             @unique @db.VarChar(16)
   passwordHash     String?
+  googleSubject    String?            @unique @db.VarChar(255)
   accountActivatedAt DateTime?          @map("phoneVerifiedAt")
   active           Boolean            @default(true)
   createdAt        DateTime           @default(now())

@@ -1,10 +1,12 @@
 import NotificationBell from './NotificationBell'
 import { MemberPaymentProof } from './PaymentProof'
 import { useState } from 'react'
+import GoogleButton from '../GoogleButton'
 import { balance, Bills, dateLabel, Feedback, feeStatus, inr, PageFrame, panel, planTerm, Status, useResource, type Bill, type BillHistory, type Profile } from './shared'
 
-export default function MemberDashboard({ onLogout, loggingOut, error }: { onLogout: () => void; loggingOut: boolean; error: string }) {
+export default function MemberDashboard({ onLogout, loggingOut, error, onGoogleCredential }: { onLogout: () => void; loggingOut: boolean; error: string; onGoogleCredential: (credential: string) => Promise<string> }) {
   const [billPage, setBillPage] = useState(1)
+  const [googleNotice, setGoogleNotice] = useState('')
   const result = useResource<BillHistory & { profile: Profile | null; openBill: Bill | null; totalDuePaise: number; today: string }>('/member/dashboard?billPage=' + billPage)
   const data = result.data
   const profile = data?.profile
@@ -36,6 +38,13 @@ export default function MemberDashboard({ onLogout, loggingOut, error }: { onLog
           <div><dt className="text-sm text-slate-700">Mobile number</dt><dd>{profile.user.phone}</dd></div>
           <div className="min-w-0"><dt className="text-sm text-slate-700">Email</dt><dd className="break-all">{profile.email || 'No email added'}</dd></div>
         </dl>
+      </section>
+      <section className={panel}><h2 className="text-lg font-semibold">Google sign-in</h2>
+        <p className="mt-2 text-sm text-slate-700">Connect the Google account with your registered email to use it next time.</p>
+        <div className="mt-3"><GoogleButton linked onCredential={async (credential) => {
+          setGoogleNotice(await onGoogleCredential(credential))
+        }} /></div>
+        {googleNotice && <p role="status" className="mt-2 text-sm text-emerald-900">{googleNotice}</p>}
       </section>
       <MemberPaymentProof bills={data.bills} />
       <Bills history={data} today={data.today} onChange={setBillPage} role="member" />

@@ -100,8 +100,14 @@ Open `/admin/setup`, enter the token and the mobile number and password you want
 
 ## Airfit payment workflow (new, requires migration)
 
-The `20261212000100_airfit_payment_proofs` migration adds gym payment settings and private payment submissions. Apply the reviewed migration to a backed-up staging database before running these routes against production. The production database has not been changed by this branch.
+The `20261212000100_airfit_payment_proofs` migration adds gym payment settings and private payment submissions. Apply migrations to a backed-up staging database before production.
 
 An admin configures the gym payee name, UPI ID and optional bank-linked payment mobile under **Payments**. The member dashboard displays a UPI QR generated from that address. A member submits the amount and UPI reference with an optional PNG/JPEG screenshot under 1 MB. Submissions remain pending and never change the bill balance. The admin checks the incoming money in the gym bank/UPI app, opens **Payments**, and confirms or rejects each submission. Confirming a reference once creates a payment and receipt, reduces the bill balance and updates both dashboards on refresh. The same transaction reference cannot be recorded twice for offline UPI. Cash and bank payments remain available through the admin's **Record payment** form, now with partial amounts.
 
-Member screenshots are stored privately in the database and can only be downloaded by an admin. For a larger gym, move screenshot bytes into private object storage with retention controls before scaling this feature. Google sign-in and live payment-gateway confirmation are separate integration steps; neither is enabled by this migration.
+Member screenshots are stored privately in the database and can only be downloaded by an admin. For a larger gym, move screenshot bytes into private object storage with retention controls before scaling this feature. Live payment-gateway confirmation is not enabled.
+
+## Google sign-in for members
+
+Create a **Web application** OAuth client in Google Cloud with `https://dieter-umber.vercel.app` (or your own canonical HTTPS site origin) under **Authorized JavaScript origins**. Add its client ID as `GOOGLE_CLIENT_ID` in Vercel Production and redeploy. No Google client secret or redirect URI is used for this Google Identity Services button. For local development, also authorize `http://localhost:5173` and set the same client ID in `backend/.env`.
+
+The `20261212000200_google_signin` migration stores the Google account's immutable subject on the member's existing user record. The backend verifies Google's ID token signature, issuer, audience, verified email and one-time nonce. Google sign-in never creates a new member or grants admin access. The email must match the admin's unique login email and the account must be active. Gmail and verified Google Workspace addresses can link during first Google sign-in. Members using other email domains first sign in with their password after email-code activation, then use **Google sign-in** on their dashboard to connect their Google account. If an admin changes the member's login email, the Google link and existing sessions are revoked.
