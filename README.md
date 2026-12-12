@@ -1,4 +1,4 @@
-# Gym Member Management
+# Airfit
 
 This project uses React, Vite, and Tailwind CSS for the frontend and Express with TypeScript for the backend.
 
@@ -46,7 +46,7 @@ For production, provide `DATABASE_URL` through the host's settings and run `npm 
 
 1. Complete Step 2. Set `APP_ORIGIN` in `backend/.env` to the exact browser origin (for example `http://localhost:5173` in Vite development or `http://localhost:4000` when Express serves the built site locally).
 2. Generate a random secret with the command below and put the result in `AUTH_SECRET` in `backend/.env`. Keep it private.
-3. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` in `backend/.env` to enable member sign-in codes. Use a sender address on a domain verified in Resend. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
+3. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` in `backend/.env` to enable member activation and password reset codes. Use a sender address on a domain verified in Resend. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
 4. Sign in at `/admin/login` with the demo admin phone and the password used for the seed. Create a test member with a unique, registered email address. The member opens `/member/login`, requests a code, and enters it to sign in.
 5. Provision the production admin separately. Admins sign in with their phone number and password at `/admin/login`.
 
@@ -64,7 +64,7 @@ To provision a standalone admin, provide `ADMIN_BOOTSTRAP_PHONE` in internationa
 ## Step 4 · Dashboards and member management
 
 - Sign in as an admin to use **Overview**, **Members**, and **Fee plans**. The member list supports name or phone search, sorting, pagination, and archived records.
-- Create a fee plan, add a member with that plan, then open the member record to email a sign-in code. Disabling sign-in or changing the login email revokes active sessions and unused codes.
+- Create a fee plan, add a member with that plan, then open the member record to email an activation code. Disabling sign-in or changing the login email revokes active sessions and unused codes.
 - An admitted member's first bill is due on admission. Assigning a different plan to a billed membership schedules it for the next renewal. Future admissions can be edited until their first bill is issued. The daily job issues subsequent bills.
 - Archive members with billing history to stop future renewals while preserving financial records. Records with no issued bills may be deleted.
 - The member dashboard shows the signed-in member's profile, plan, next renewal, oldest unpaid bill and paginated bills and payment history. The overview counts members who made a payment in the current Kolkata calendar month and lists due and overdue bills in date order.
@@ -97,3 +97,11 @@ The Vercel build applies checked-in migrations and serves the React site with th
 Generate a private setup token with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`.
 Add the result as a sensitive `ADMIN_SETUP_TOKEN` variable in Vercel Production and redeploy the current release.
 Open `/admin/setup`, enter the token and the mobile number and password you want to use for admin sign-in. The setup route closes after the first admin is created. Remove the environment variable and redeploy after setup.
+
+## Airfit payment workflow (new, requires migration)
+
+The `20261212000100_airfit_payment_proofs` migration adds gym payment settings and private payment submissions. Apply the reviewed migration to a backed-up staging database before running these routes against production. The production database has not been changed by this branch.
+
+An admin configures the gym payee name, UPI ID and optional bank-linked payment mobile under **Payments**. The member dashboard displays a UPI QR generated from that address. A member submits the amount and UPI reference with an optional PNG/JPEG screenshot under 1 MB. Submissions remain pending and never change the bill balance. The admin checks the incoming money in the gym bank/UPI app, opens **Payments**, and confirms or rejects each submission. Confirming a reference once creates a payment and receipt, reduces the bill balance and updates both dashboards on refresh. The same transaction reference cannot be recorded twice for offline UPI. Cash and bank payments remain available through the admin's **Record payment** form, now with partial amounts.
+
+Member screenshots are stored privately in the database and can only be downloaded by an admin. For a larger gym, move screenshot bytes into private object storage with retention controls before scaling this feature. Google sign-in and live payment-gateway confirmation are separate integration steps; neither is enabled by this migration.

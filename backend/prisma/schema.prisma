@@ -26,6 +26,12 @@ enum PaymentMethod {
   ONLINE_UPI
 }
 
+enum ProofStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
 enum CheckoutStatus {
   OPEN
   CAPTURED
@@ -61,6 +67,7 @@ model User {
   notifications    Notification[]
   auditEntries     AuditLog[]
   recordedPayments Payment[]          @relation("RecordedBy")
+  proofReviews PaymentSubmission[] @relation("ProofReviewer")
 }
 
 model Member {
@@ -74,6 +81,7 @@ model Member {
   admissionDate DateTime    @db.Date
   archivedAt    DateTime?
   membership    Membership?
+  submissions   PaymentSubmission[]
 
   @@index([fullName])
 }
@@ -120,6 +128,7 @@ model Bill {
   payments           Payment[]
   checkoutAttempts   CheckoutAttempt[]
   notifications      Notification[]
+  submissions        PaymentSubmission[]
 
   @@unique([membershipId, periodStart])
   @@index([status, dueDate])
@@ -229,4 +238,34 @@ model JobRun {
   summary      Json?
 
   @@index([name, businessDate, startedAt])
+}
+
+model GymPaymentSettings {
+  id String @id @default("primary")
+  payeeName String @db.VarChar(120)
+  upiId String @db.VarChar(120)
+  paymentPhone String? @db.VarChar(16)
+  updatedAt DateTime @updatedAt
+}
+
+model PaymentSubmission {
+  id String @id @default(uuid()) @db.Uuid
+  billId String @db.Uuid
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  memberId String @db.Uuid
+  member Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  amountPaise Int
+  reference String @db.VarChar(120)
+  screenshot Bytes? @db.ByteA
+  screenshotMime String? @db.VarChar(20)
+  status ProofStatus @default(PENDING)
+  reviewedById String? @db.Uuid
+  reviewedBy User? @relation("ProofReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt DateTime?
+  rejectionReason String? @db.VarChar(250)
+  paymentId String? @unique @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([memberId, createdAt])
 }

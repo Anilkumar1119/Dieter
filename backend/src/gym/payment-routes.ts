@@ -4,10 +4,12 @@ import type { PrismaClient } from '../generated/prisma/client.js'
 import { gymToday } from './billing-dates.js'
 import { issueDueBills, serializable } from './billing.js'
 import { sendReceipt } from './receipt.js'
+import { sendPdf, pdfDay, pdfMoney } from './pdf.js'
 
 const packet = z.object({
   paymentId: z.uuid(),
-  method: z.enum(['CASH', 'BANK_TRANSFER']),
+  method: z.enum(['CASH', 'BANK_TRANSFER', 'OFFLINE_UPI']),
+  amountPaise: z.number().int().positive(),
   receivedOn: z.iso.date(),
   reference: z.string().trim().max(120).transform((value) => value || null),
 })
@@ -16,6 +18,15 @@ class PaymentConflict extends Error {}
 export function mountBillingRoutes(admin: Router, member: Router, database: PrismaClient) {
   admin.post('/billing/run', async (_request, response) => {
     response.json(await issueDueBills(database))
+  })
+
+  admin.post('/members/:id/bills/generate', async (request, response) => {
+    const id = z.uuid().safeParse(request.params.id)
+    if (!id.success) { response.status(400).json({ error: 'Choose a valid member.' }); return }
+    const member = await database.member.findFirst({ where: { id: id.data, archivedAt: null }, select: { id: true } })
+    if (!member) { response.status(404).json({ error: 'Member not found.' }); return }
+    const result = await issueDueBills(database, new Date(), member.id)
+    response.json({ bills: result.bills })
   })
 
   admin.post('/bills/:id/payments', async (request, response) => {
@@ -39,7 +50,7 @@ export function mountBillingRoutes(admin: Router, member: Router, database: Pris
       const result = await serializable(database, async (transaction) => {
         const previous = await transaction.payment.findUnique({ where: { id: data.paymentId } })
         if (previous) {
-          if (previous.billId !== billId.data || previous.method !== data.method ||
+          if (previous.billId !== billId.data || previous.method !== data.method || previous.amountPaise !== data.amountPaise ||
               previous.reference !== data.reference || gymToday(previous.receivedAt).getTime() !== day.getTime()) {
             throw new PaymentConflict('This payment request was already used with other details.')
           }
@@ -57,14 +68,17 @@ export function mountBillingRoutes(admin: Router, member: Router, database: Pris
         })
         const remaining = bill.amountPaise - (_sum.amountPaise ?? 0)
         if (remaining <= 0) throw new PaymentConflict('This bill has no remaining balance.')
-        const receiptNumber = 'GYM-' + data.paymentId.toUpperCase()
+        if (data.amountPaise > remaining) throw new PaymentConflict('The payment exceeds the remaining balance.')
+        if (data.method !== 'CASH' && !data.reference) throw new PaymentConflict('Enter the bank or UPI transaction reference.')
+        if (data.reference && data.method !== 'CASH' && await transaction.payment.findFirst({ where: { reference: data.reference, method: data.method }, select: { id: true } })) throw new PaymentConflict('This transaction reference has already been recorded.')
+        const receiptNumber = 'AIRFIT-' + data.paymentId.toUpperCase()
         const created = await transaction.payment.create({
           data: {
-            id: data.paymentId, billId: bill.id, amountPaise: remaining, method: data.method,
+            id: data.paymentId, billId: bill.id, amountPaise: data.amountPaise, method: data.method,
             reference: data.reference, receivedAt: date, recordedById: adminId, receiptNumber,
           },
         })
-        await transaction.bill.update({ where: { id: bill.id }, data: { status: 'PAID' } })
+        if (data.amountPaise === remaining) await transaction.bill.update({ where: { id: bill.id }, data: { status: 'PAID' } })
         await transaction.auditLog.create({
           data: { actorId: adminId, action: 'PAYMENT_RECORDED', entityType: 'Payment', entityId: created.id, details: { billId: bill.id } },
         })
@@ -98,6 +112,47 @@ export function mountBillingRoutes(admin: Router, member: Router, database: Pris
       sendReceipt(response, payment, request.query.download === '1')
     }
   }
+
+  function billPdf(memberOnly: boolean): RequestHandler {
+    return async (request, response) => {
+      const id = z.uuid().safeParse(request.params.id)
+      if (!id.success) { response.status(404).json({ error: 'Bill not found.' }); return }
+      const bill = await database.bill.findFirst({ where: { id: id.data,
+        ...(memberOnly ? { membership: { member: { userId: response.locals.account.id } } } : {}) },
+        include: { payments: true, membership: { include: { member: { include: { user: true } } } } } })
+      if (!bill) { response.status(404).json({ error: 'Bill not found.' }); return }
+      const paid = bill.payments.reduce((sum, payment) => sum + payment.amountPaise, 0)
+      sendPdf(response, 'Membership bill', `airfit-bill-${bill.id}.pdf`, [
+        ['Bill ID', bill.id], ['Member', bill.membership.member.fullName],
+        ['Mobile', bill.membership.member.user.phone], ['Plan', bill.planName],
+        ['Billing period', pdfDay(bill.periodStart) + ' to ' + pdfDay(new Date(bill.periodEnd.getTime() - 86400000))],
+        ['Due date', pdfDay(bill.dueDate)], ['Plan fee', pdfMoney(bill.amountPaise)],
+        ['Confirmed payments', pdfMoney(paid)], ['Balance due', pdfMoney(Math.max(0, bill.amountPaise - paid))],
+        ['Status', bill.status === 'VOID' ? 'Void' : paid === bill.amountPaise ? 'Paid' : paid > 0 ? 'Partially paid' : 'Unpaid'],
+      ])
+    }
+  }
+  function receiptPdf(memberOnly: boolean): RequestHandler {
+    return async (request, response) => {
+      const id = z.uuid().safeParse(request.params.id)
+      if (!id.success) { response.status(404).json({ error: 'Receipt not found.' }); return }
+      const payment = await database.payment.findFirst({ where: { id: id.data,
+        ...(memberOnly ? { bill: { membership: { member: { userId: response.locals.account.id } } } } : {}) },
+        include: { bill: { include: { membership: { include: { member: true } } } } } })
+      if (!payment) { response.status(404).json({ error: 'Receipt not found.' }); return }
+      sendPdf(response, 'Payment receipt', `airfit-receipt-${payment.id}.pdf`, [
+        ['Receipt number', payment.receiptNumber], ['Bill ID', payment.billId],
+        ['Member', payment.bill.membership.member.fullName], ['Plan', payment.bill.planName],
+        ['Amount received', pdfMoney(payment.amountPaise)], ['Payment date', pdfDay(payment.receivedAt)],
+        ['Method', payment.method.replaceAll('_', ' ')],
+        ...(payment.reference ? [['Transaction reference', payment.reference] as [string, string]] : []),
+      ])
+    }
+  }
+  admin.get('/bills/:id/pdf', billPdf(false))
+  member.get('/bills/:id/pdf', billPdf(true))
+  admin.get('/payments/:id/receipt.pdf', receiptPdf(false))
+  member.get('/payments/:id/receipt.pdf', receiptPdf(true))
 
   admin.get('/payments/:id/receipt', receipt(false))
   member.get('/payments/:id/receipt', receipt(true))

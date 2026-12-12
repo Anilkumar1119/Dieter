@@ -18,8 +18,8 @@ export function createEmailVerification(): EmailVerification | undefined {
         body: JSON.stringify({
           from: RESEND_FROM_EMAIL,
           to: [to],
-          subject: 'Your Dieter sign-in code',
-          text: 'Enter this code to sign in to Dieter: ' + code +
+          subject: 'Your Airfit verification code',
+          text: 'Enter this code to activate or reset your Airfit account: ' + code +
             '\n\nThe code expires in 10 minutes. If you did not request it, you can ignore this email.',
         }),
         signal: AbortSignal.timeout(8_000),

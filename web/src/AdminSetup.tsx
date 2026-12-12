@@ -57,7 +57,7 @@ export default function AdminSetup() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl items-center px-5 py-10">
       <section className="w-full rounded-3xl border border-emerald-900/15 bg-white p-6 shadow-sm sm:p-10">
-        <p className="mb-3 font-semibold text-emerald-800">Gym Member Management</p>
+        <p className="mb-3 font-semibold text-emerald-800">Airfit</p>
         <h1 className="text-3xl font-semibold tracking-tight text-emerald-950 sm:text-4xl">Create the first admin account</h1>
         {status === 'loading' && <p className="mt-4" role="status">Checking setup availability…</p>}
         {status === 'closed' && <p className="mt-4" role="status">An admin account already exists. First admin setup is closed.</p>}
