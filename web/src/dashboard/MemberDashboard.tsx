@@ -2,6 +2,7 @@ import NotificationBell from './NotificationBell'
 import { MemberPaymentProof } from './PaymentProof'
 import { useState } from 'react'
 import GoogleButton from '../GoogleButton'
+import PasswordChange from './PasswordChange'
 import { balance, Bills, dateLabel, Feedback, feeStatus, inr, PageFrame, panel, planTerm, Status, useResource, type Bill, type BillHistory, type Profile } from './shared'
 
 export default function MemberDashboard({ onLogout, loggingOut, error, onGoogleCredential }: { onLogout: () => void; loggingOut: boolean; error: string; onGoogleCredential: (credential: string) => Promise<string> }) {
@@ -13,6 +14,7 @@ export default function MemberDashboard({ onLogout, loggingOut, error, onGoogleC
   const membership = profile?.membership
   const open = data?.openBill
   return <PageFrame notificationBell={<NotificationBell role="member" />} title={profile ? profile.fullName : 'My membership'} label="Member dashboard" onLogout={onLogout} loggingOut={loggingOut}>
+    <div className="mb-5"><PasswordChange /></div>
     <Feedback error={error || result.error} loading={result.loading} />
     {data && !profile && <p className={panel}>Your account is ready. Ask the gym to add your membership details.</p>}
     {data && profile && <div className="space-y-5">

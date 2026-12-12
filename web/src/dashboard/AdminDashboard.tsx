@@ -1,6 +1,7 @@
 import NotificationBell from './NotificationBell'
 import { useState, type FormEvent } from 'react'
 import PaymentForm from './PaymentForm'
+import PasswordChange from './PasswordChange'
 import { AdminPaymentReview, AdminPaymentSettings } from './PaymentProof'
 import {
   accountStatus, api, balance, Bills, cell, dateLabel, Feedback, feeStatus, field, inr, PageFrame, Pagination, panel, planTerm, primary,
@@ -125,6 +126,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const editingPlan = typeof planEditor === 'object' ? planEditor : null
 
   return <PageFrame notificationBell={<NotificationBell role="admin" />} title="Gym management" label="Admin dashboard" onLogout={onLogout} loggingOut={loggingOut}>
+    <div className="mb-5"><PasswordChange /></div>
     <nav aria-label="Admin sections" className="mb-5 flex flex-wrap gap-2">
       {(['Overview', 'Members', 'Fee plans', 'Payments'] as const).map((item) => <button key={item} type="button"
         className={tab === item ? primary : secondary} aria-pressed={tab === item} disabled={busy} onClick={() => switchTab(item)}>{item}</button>)}
