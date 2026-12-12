@@ -113,8 +113,20 @@ async function billHistory(database: PrismaClient, where: Prisma.BillWhereInput,
 
 export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof createAuth>, origin: string) {
   const admin = express.Router()
-  const member = express.Router()
   admin.use(protectAccountRequests(origin), express.json({ limit: '12kb' }), auth.requireSession, auth.requireRole('ADMIN'))
+  admin.get('/audit', async (request, response) => {
+    const page = pageNumber.safeParse(request.query.page)
+    if (!page.success) { fail(response); return }
+    const [records, total] = await Promise.all([
+      database.auditLog.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page.data - 1) * 25, take: 25,
+        select: { id: true, action: true, entityType: true, entityId: true, createdAt: true,
+          actor: { select: { role: true } } } }),
+      database.auditLog.count(),
+    ])
+    response.json({ records, page: page.data, pages: Math.max(1, Math.ceil(total / 25)), total })
+  })
+  const member = express.Router()
   member.use(protectAccountRequests(origin), express.json({ limit: '2mb' }), auth.requireSession, auth.requireRole('MEMBER'))
 
   admin.get('/dashboard', async (request, response) => {

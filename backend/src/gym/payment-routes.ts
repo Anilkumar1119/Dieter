@@ -29,6 +29,26 @@ export function mountBillingRoutes(admin: Router, member: Router, database: Pris
     response.json({ bills: result.bills })
   })
 
+  admin.post('/bills/:id/void', async (request, response) => {
+    const id = z.uuid().safeParse(request.params.id)
+    const input = z.object({ reason: z.string().trim().min(10).max(500) }).safeParse(request.body)
+    if (!id.success || !input.success) { response.status(400).json({ error: 'Enter a reason of at least 10 characters.' }); return }
+    const result = await serializable(database, async (tx) => {
+      const bill = await tx.bill.findUnique({ where: { id: id.data }, select: { status: true,
+        _count: { select: { payments: true, submissions: true } } } })
+      if (!bill) return 'missing'
+      if (bill.status !== 'OPEN' || bill._count.payments || bill._count.submissions) return 'conflict'
+      const changed = await tx.bill.updateMany({ where: { id: id.data, status: 'OPEN' }, data: { status: 'VOID' } })
+      if (!changed.count) return 'conflict'
+      await tx.auditLog.create({ data: { actorId: response.locals.account.id, action: 'BILL_VOIDED',
+        entityType: 'Bill', entityId: id.data, details: { reason: input.data.reason } } })
+      return 'ok'
+    }, true)
+    if (result === 'missing') { response.status(404).json({ error: 'Bill not found.' }); return }
+    if (result === 'conflict') { response.status(409).json({ error: 'Only unpaid bills without payment submissions can be voided.' }); return }
+    response.json({ message: 'Bill voided.' })
+  })
+
   admin.post('/bills/:id/payments', async (request, response) => {
     const billId = z.uuid().safeParse(request.params.id)
     const payment = packet.safeParse(request.body)

@@ -8,7 +8,7 @@ import {
   secondary, Status, useResource, type AdminSummary, type Bill, type BillHistory, type Plan, type Profile,
 } from './shared'
 
-type Tab = 'Overview' | 'Members' | 'Fee plans' | 'Payments'
+type Tab = 'Overview' | 'Members' | 'Fee plans' | 'Payments' | 'Activity'
 type Sort = 'name' | 'admission' | 'phone'
 type Filter = { q: string; page: number; sort: Sort; order: 'asc' | 'desc'; status: string }
 type MemberList = { records: Profile[]; total: number; page: number; pages: number }
@@ -17,6 +17,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const [tab, setTab] = useState<Tab>('Overview')
   const [version, setVersion] = useState(0)
   const [duePage, setDuePage] = useState(1)
+  const [auditPage, setAuditPage] = useState(1)
   const [billPage, setBillPage] = useState(1)
   const [management, setManagement] = useState<'add' | string | null>(null)
   const [planEditor, setPlanEditor] = useState<'add' | Plan | null>(null)
@@ -26,6 +27,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const summary = useResource<AdminSummary>(tab === 'Overview' ? '/admin/dashboard?duePage=' + duePage : null, version)
+  const activity = useResource<{ records: { id: string; action: string; entityType: string; createdAt: string }[]; page: number; pages: number; total: number }>(tab === 'Activity' ? '/admin/audit?page=' + auditPage : null, version)
   const plans = useResource<{ plans: Plan[] }>(tab !== 'Overview' ? '/admin/plans' : null, version)
   const listUrl = '/admin/members?' + new URLSearchParams({ ...filter, page: String(filter.page) })
   const members = useResource<MemberList>(tab === 'Members' ? listUrl : null, version)
@@ -128,10 +130,17 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   return <PageFrame notificationBell={<NotificationBell role="admin" />} title="Gym management" label="Admin dashboard" onLogout={onLogout} loggingOut={loggingOut}>
     <div className="mb-5"><PasswordChange /></div>
     <nav aria-label="Admin sections" className="mb-5 flex flex-wrap gap-2">
-      {(['Overview', 'Members', 'Fee plans', 'Payments'] as const).map((item) => <button key={item} type="button"
+      {(['Overview', 'Members', 'Fee plans', 'Payments', 'Activity'] as const).map((item) => <button key={item} type="button"
         className={tab === item ? primary : secondary} aria-pressed={tab === item} disabled={busy} onClick={() => switchTab(item)}>{item}</button>)}
     </nav>
     <Feedback error={error || signOutError} message={notice} />
+    {tab === 'Activity' && <section className={panel}><h2 className="text-xl font-semibold">Recent activity</h2>
+      <Feedback error={activity.error} loading={activity.loading} />
+      {activity.data && <><ul className="mt-4 divide-y divide-slate-200">{activity.data.records.map((event) =>
+        <li key={event.id} className="py-3">{event.action.replaceAll('_', ' ')} · {event.entityType} · {dateLabel(event.createdAt)}</li>)}</ul>
+        {!activity.data.records.length && <p className="mt-3">No activity recorded.</p>}
+        <Pagination current={activity.data.page} pages={activity.data.pages} total={activity.data.total} onChange={setAuditPage} /></>}
+    </section>}
     {paymentBill && <div className="mb-5">
       <PaymentForm key={paymentBill.id} bill={paymentBill} busy={busy}
         today={data?.today ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())}
@@ -262,7 +271,11 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
           {noBills && <button type="button" className={secondary + ' text-rose-800'} disabled={busy} onClick={() => action(profile, 'delete')}>Delete member</button>}
         </div>}
       </section>}
-      {record.data && <Bills history={record.data} onChange={setBillPage} role="admin" onRecord={setPaymentBill} />}
+      {record.data && <Bills history={record.data} onChange={setBillPage} role="admin" onRecord={setPaymentBill} onVoid={(bill) => {
+        const reason = window.prompt('Reason for voiding this unpaid bill (at least 10 characters):')
+        if (!reason) return
+        void change(async () => { await api('/admin/bills/' + bill.id + '/void', 'POST', { reason }); return 'Bill voided.' })
+      }} />}
     </div>}
     {tab === 'Payments' && <div className="space-y-5"><AdminPaymentSettings /><AdminPaymentReview onConfirmed={() => setVersion((current) => current + 1)} /></div>}
     {tab === 'Fee plans' && <section className={panel}>

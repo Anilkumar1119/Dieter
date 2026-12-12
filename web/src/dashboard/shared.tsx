@@ -108,9 +108,10 @@ export function Pagination({ current, pages, total, onChange }: {
   </div>
 }
 
-export function Bills({ history, today, onChange, role, onRecord }: {
+export function Bills({ history, today, onChange, role, onRecord, onVoid }: {
   history: BillHistory; today?: string; onChange: (page: number) => void; role: 'admin' | 'member';
   onRecord?: (bill: Bill) => void;
+  onVoid?: (bill: Bill) => void;
 }) {
   const { bills, billPage, billPages, totalBills } = history
   const payments = bills.flatMap((bill) => bill.payments).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
@@ -127,8 +128,9 @@ export function Bills({ history, today, onChange, role, onRecord }: {
               <td className={cell}>{inr(bill.amountPaise - balance(bill))}</td><td className={cell}>{inr(balance(bill))}</td>
               <td className={cell}><Status>{feeStatus(bill, today)}</Status></td>
               <td className={cell}><a className="text-emerald-900 underline" href={'/api/' + role + '/bills/' + bill.id + '/pdf'}>Download bill</a></td>
-              {onRecord && <td className={cell}>{bill.status === 'OPEN' && balance(bill) > 0 &&
-                <button type="button" className={secondary} onClick={() => onRecord(bill)}>Record payment</button>}</td>}
+              {onRecord && <td className={cell}><div className="flex gap-2">{bill.status === 'OPEN' && balance(bill) > 0 &&
+                <button type="button" className={secondary} onClick={() => onRecord(bill)}>Record payment</button>}
+                {bill.status === 'OPEN' && bill.payments.length === 0 && onVoid && <button type="button" className={secondary} onClick={() => onVoid(bill)}>Void</button>}</div></td>}
             </tr>)}
           </tbody></table></div> : <p className="mt-3 text-slate-700">No bills on this page.</p>}
         <Pagination current={billPage} pages={billPages} total={totalBills} onChange={onChange} />
