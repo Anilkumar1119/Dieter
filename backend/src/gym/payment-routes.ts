@@ -1,7 +1,7 @@
 import type { Router, RequestHandler } from 'express'
 import { z } from 'zod'
 import type { PrismaClient } from '../generated/prisma/client.js'
-import { gymToday } from './billing-dates.js'
+import { billingRenewal, gymToday } from './billing-dates.js'
 import { issueDueBills, serializable } from './billing.js'
 import { sendReceipt } from './receipt.js'
 import { sendPdf, pdfDay, pdfMoney } from './pdf.js'
@@ -16,6 +16,20 @@ const packet = z.object({
 class PaymentConflict extends Error {}
 
 export function mountBillingRoutes(admin: Router, member: Router, database: PrismaClient) {
+  admin.get('/members/:id/bills/preview', async (request, response) => {
+    const id = z.uuid().safeParse(request.params.id)
+    if (!id.success) { response.status(400).json({ error: 'Choose a valid member.' }); return }
+    const membership = await database.membership.findFirst({ where: { memberId: id.data, endsOn: null, member: { archivedAt: null } },
+      include: { member: { include: { user: { select: { phone: true } } } }, currentPlan: true, pendingPlan: true } })
+    if (!membership) { response.status(404).json({ error: 'Active membership not found.' }); return }
+    const start = membership.nextBillingDate
+    if (start > gymToday()) { response.status(409).json({ error: 'No bill is due yet.' }); return }
+    const existing = await database.bill.findUnique({ where: { membershipId_periodStart: { membershipId: membership.id, periodStart: start } }, select: { id: true } })
+    const plan = membership.pendingPlan ?? membership.currentPlan
+    response.json({ member: membership.member.fullName, mobile: membership.member.user.phone,
+      plan: plan.name, amountPaise: plan.amountPaise, periodStart: start, periodEnd: billingRenewal(start, plan.intervalMonths, membership.cycleAnchorDate.getUTCDate()),
+      dueDate: start, existingBillId: existing?.id ?? null })
+  })
   admin.post('/billing/run', async (_request, response) => {
     response.json(await issueDueBills(database))
   })
