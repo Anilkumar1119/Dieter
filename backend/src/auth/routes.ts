@@ -455,6 +455,23 @@ export function createAuth(
     }
   })
   router.get('/me', requireSession, (_request, response) => response.json({ account: response.locals.account }))
+  router.post('/password/change', requireSession, limit(10), async (request, response) => {
+    const input = z.object({ currentPassword: z.string().min(1), newPassword: passwordInput }).safeParse(request.body)
+    if (!input.success) { response.status(400).json({ error: 'Use a new password of at least 12 characters.' }); return }
+    const user = await database.user.findUnique({ where: { id: response.locals.account.id }, select: { id: true, passwordHash: true, active: true } })
+    const valid = await bcrypt.compare(input.data.currentPassword, user?.passwordHash ?? dummyHash)
+    if (!valid || !user?.active || !user.passwordHash) { response.status(401).json({ error: 'Current password is incorrect.' }); return }
+    const newHash = await bcrypt.hash(input.data.newPassword, 12)
+    const changed = await database.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash, active: true }, data: { passwordHash: newHash } })
+      if (!updated.count) return false
+      await tx.session.updateMany({ where: { userId: user.id, revokedAt: null, id: { not: response.locals.sessionId } }, data: { revokedAt: new Date() } })
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'PASSWORD_CHANGED', entityType: 'User', entityId: user.id } })
+      return true
+    })
+    if (!changed) { response.status(409).json({ error: 'Account changed. Sign in again.' }); return }
+    response.json({ message: 'Password changed. Other sessions were signed out.' })
+  })
   router.post('/logout', requireSession, async (_request, response) => {
     await database.session.updateMany({
       where: { id: response.locals.sessionId, revokedAt: null }, data: { revokedAt: new Date() },
