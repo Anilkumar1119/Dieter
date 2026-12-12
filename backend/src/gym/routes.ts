@@ -5,6 +5,7 @@ import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
 import { billingRenewal, gymToday, moveDays } from './billing-dates.js'
 import { mountNotificationRoutes } from './notification-routes.js'
 import { mountBillingRoutes } from './payment-routes.js'
+import { mountProofRoutes } from './proof-routes.js'
 
 const planInput = z.object({
   name: z.string().trim().min(1).max(80),
@@ -114,7 +115,7 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
   const admin = express.Router()
   const member = express.Router()
   admin.use(protectAccountRequests(origin), express.json({ limit: '12kb' }), auth.requireSession, auth.requireRole('ADMIN'))
-  member.use(protectAccountRequests(origin), auth.requireSession, auth.requireRole('MEMBER'))
+  member.use(protectAccountRequests(origin), express.json({ limit: '2mb' }), auth.requireSession, auth.requireRole('MEMBER'))
 
   admin.get('/dashboard', async (request, response) => {
     const page = pageNumber.safeParse(request.query.duePage)
@@ -234,7 +235,7 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
         // Lock the user first, in the same order as code verification.
         await tx.user.update({
           where: { id: record.userId },
-          data: { phone: number, ...(emailChanged ? { accountActivatedAt: null } : {}) },
+          data: { phone: number, ...(emailChanged ? { accountActivatedAt: null, passwordHash: null } : {}) },
         })
       }
       if (emailChanged) {
@@ -336,14 +337,17 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
     const userId: string = response.locals.account.id
     const profile = await database.member.findUnique({ where: { userId }, select: cardFields })
     const membership = { member: { userId, archivedAt: null } }
-    const [history, openBill] = await Promise.all([
+    const [history, openBill, openBills] = await Promise.all([
       billHistory(database, { membership }, page.data),
       database.bill.findFirst({ where: { membership, status: 'OPEN' }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], select: billFields }),
+      database.bill.findMany({ where: { membership, status: 'OPEN' }, select: { amountPaise: true, payments: { select: { amountPaise: true } } } }),
     ])
-    response.json({ profile, ...history, openBill, today })
+    const totalDuePaise = openBills.reduce((sum, bill) => sum + Math.max(0, bill.amountPaise - bill.payments.reduce((paid, payment) => paid + payment.amountPaise, 0)), 0)
+    response.json({ profile, ...history, openBill, totalDuePaise, today })
   })
 
   mountBillingRoutes(admin, member, database)
+  mountProofRoutes(admin, member, database)
   mountNotificationRoutes(admin, database)
   mountNotificationRoutes(member, database)
   return { admin, member }

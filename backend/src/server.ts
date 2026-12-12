@@ -7,5 +7,5 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 app.listen(port, '0.0.0.0', () => {
-  console.log(`Gym Member Management is listening on port ${port}`)
+  console.log(`Airfit is listening on port ${port}`)
 })

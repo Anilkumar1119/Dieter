@@ -19,6 +19,9 @@ const phoneInput = z.object({ phone })
 const loginInput = phoneInput.extend({ password: z.string().min(1).max(72).refine((value) => Buffer.byteLength(value) <= 72) })
 const emailInput = z.object({ email: memberEmail })
 const codeInput = emailInput.extend({ code: z.string().regex(/^\d{6}$/) })
+const passwordInput = z.string().min(12).max(72).refine((value) => Buffer.byteLength(value) <= 72)
+const completeInput = codeInput.extend({ password: passwordInput })
+const memberLoginInput = emailInput.extend({ password: z.string().min(1) })
 const setupToken = z.string().regex(/^[0-9a-f]{64}$/i)
 const bootstrapInput = phoneInput.extend({
   token: setupToken,
@@ -26,9 +29,9 @@ const bootstrapInput = phoneInput.extend({
 })
 const invalidInput = 'Check the phone number and password and try again.'
 const invalidCode = 'The code is invalid or expired. Request a new code and try again.'
-const sent = 'If this address is registered for an active membership, you’ll get a sign-in code. Check your inbox and spam folder.'
+const sent = 'If this email belongs to an eligible member, a code is on its way. Check your inbox and spam folder.'
 const emailUnavailable = 'Email verification is unavailable. Ask the gym to check its email setup.'
-const purpose = 'SIGN_IN' as const
+const purpose = 'SETUP' as const
 const sessionIssuer = 'gym-member-management'
 
 export function protectAccountRequests(origin: string): RequestHandler {
@@ -142,7 +145,7 @@ export function createAuth(
     return createHmac('sha256', options.secret).update('dieter-email-otp:' + deliveryId + ':' + code).digest()
   }
 
-  async function sendCode(sender: EmailVerification, userId: string, email: string) {
+  async function sendCode(sender: EmailVerification, userId: string, email: string, challengePurpose: 'SETUP' | 'PASSWORD_RESET') {
     const now = new Date()
     const deliveryId = randomUUID()
     const code = randomInt(1_000_000).toString().padStart(6, '0')
@@ -151,12 +154,12 @@ export function createAuth(
       createdAt: now, usedAt: null, attempts: 0,
     }
     const current = await database.accountChallenge.updateMany({
-      where: { userId, purpose, createdAt: { lte: new Date(now.getTime() - resendDelay) } },
+      where: { userId, purpose: challengePurpose, createdAt: { lte: new Date(now.getTime() - resendDelay) } },
       data: fields,
     })
     if (!current.count) {
       try {
-        await database.accountChallenge.create({ data: { userId, purpose, ...fields } })
+        await database.accountChallenge.create({ data: { userId, purpose: challengePurpose, ...fields } })
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return 'cooldown'
         throw error
@@ -164,13 +167,13 @@ export function createAuth(
     }
     await sender.send({ to: email, code, requestId: deliveryId })
     const saved = await database.accountChallenge.updateMany({
-      where: { userId, purpose, deliveryId, user: { active: true, member: { loginEmail: email, archivedAt: null } } },
+      where: { userId, purpose: challengePurpose, deliveryId, user: { active: true, member: { loginEmail: email, archivedAt: null } } },
       data: { codeDigest: digestCode(deliveryId, code).toString('hex') },
     })
     return saved.count ? 'sent' : 'changed'
   }
 
-  function requestCode(admin = false): RequestHandler {
+  function requestCode(challengePurpose: 'SETUP' | 'PASSWORD_RESET', admin = false): RequestHandler {
     return async (request, response) => {
       const input = emailInput.safeParse(request.body)
       if (!input.success) { response.status(400).json({ error: 'Enter a valid email address.' }); return }
@@ -178,7 +181,7 @@ export function createAuth(
 
       const { email } = input.data
       const eligible = await database.user.findFirst({
-        where: { role: 'MEMBER', active: true, member: { loginEmail: email, archivedAt: null } },
+        where: { role: 'MEMBER', active: true, ...(challengePurpose === 'SETUP' ? { passwordHash: null } : { accountActivatedAt: { not: null }, passwordHash: { not: null } }), member: { loginEmail: email, archivedAt: null } },
         select: { id: true },
       })
       if (!eligible) {
@@ -187,9 +190,9 @@ export function createAuth(
         return
       }
       try {
-        const status = await sendCode(options.email, eligible.id, email)
+        const status = await sendCode(options.email, eligible.id, email, challengePurpose)
         const adminMessages = {
-          sent: 'Resend accepted the sign-in email.',
+          sent: 'Activation email accepted.',
           cooldown: 'Wait one minute before requesting another code.',
           changed: 'The account changed while sending the code. Try again.',
         }
@@ -202,16 +205,17 @@ export function createAuth(
     }
   }
 
-  const verifyCode: RequestHandler = async (request, response) => {
-    const input = codeInput.safeParse(request.body)
+  function completeChallenge(challengePurpose: 'SETUP' | 'PASSWORD_RESET'): RequestHandler { return async (request, response) => {
+    const input = completeInput.safeParse(request.body)
     if (!input.success) { response.status(400).json({ error: 'Check your email address and six-digit code.' }); return }
-    const { email, code } = input.data
+    const { email, code, password } = input.data
+    const passwordHash = await bcrypt.hash(password, 12)
     const recipient = { loginEmail: email, archivedAt: null }
     const challenge = await database.accountChallenge.findFirst({
       where: {
-        purpose, otpEmail: email, usedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: 5 },
+        purpose: challengePurpose, otpEmail: email, usedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: 5 },
         codeDigest: { not: null },
-        user: { role: 'MEMBER', active: true, member: recipient },
+        user: { role: 'MEMBER', active: true, ...(challengePurpose === 'SETUP' ? { passwordHash: null } : { accountActivatedAt: { not: null } }), member: recipient },
       },
     })
     if (!challenge?.codeDigest) { response.status(400).json({ error: invalidCode }); return }
@@ -231,7 +235,7 @@ export function createAuth(
     const result = await database.$transaction(async (transaction) => {
       // Use the same account-first lock order as member email changes and deactivation.
       const account = await transaction.user.updateMany({
-        where: { id: challenge.userId, role: 'MEMBER', active: true, member: recipient },
+        where: { id: challenge.userId, role: 'MEMBER', active: true, ...(challengePurpose === 'SETUP' ? { passwordHash: null } : { accountActivatedAt: { not: null } }), member: recipient },
         data: { updatedAt: new Date() },
       })
       if (!account.count) return null
@@ -240,9 +244,12 @@ export function createAuth(
         data: { usedAt: new Date(), codeDigest: null },
       })
       if (!consumed.count) return null
-      await transaction.user.updateMany({
-        where: { id: challenge.userId, accountActivatedAt: null },
-        data: { accountActivatedAt: new Date() },
+      await transaction.user.update({
+        where: { id: challenge.userId },
+        data: { passwordHash, ...(challengePurpose === 'SETUP' ? { accountActivatedAt: new Date() } : {}) },
+      })
+      if (challengePurpose === 'PASSWORD_RESET') await transaction.session.updateMany({
+        where: { userId: challenge.userId, revokedAt: null }, data: { revokedAt: new Date() },
       })
       const session = await transaction.session.create({
         data: { userId: challenge.userId, expiresAt: new Date(Date.now() + sessionDuration * 1000) },
@@ -252,7 +259,7 @@ export function createAuth(
     })
     if (!result) { response.status(400).json({ error: invalidCode }); return }
     await sendSession(response, result, result.user)
-  }
+  } }
 
   async function hasAdmin(client: Prisma.TransactionClient | PrismaClient) {
     return Boolean(await client.user.findFirst({ where: { role: 'ADMIN' }, select: { id: true } }))
@@ -309,9 +316,28 @@ export function createAuth(
   })
 
   router.post('/admin/login', limit(15), limitSignInByPhone, adminLogin)
-  router.post('/member/code/request', limit(10), requestCode())
-  router.post('/member/code/verify', limit(20), verifyCode)
-  router.post('/admin/invitations', requireSession, requireRole('ADMIN'), limit(30), requestCode(true))
+  router.post('/member/activation/request', limit(10), requestCode('SETUP'))
+  router.post('/member/activation/complete', limit(20), completeChallenge('SETUP'))
+  router.post('/member/password-reset/request', limit(10), requestCode('PASSWORD_RESET'))
+  router.post('/member/password-reset/complete', limit(20), completeChallenge('PASSWORD_RESET'))
+  router.post('/admin/invitations', requireSession, requireRole('ADMIN'), limit(30), requestCode('SETUP', true))
+  router.post('/member/login', limit(15), async (request, response) => {
+    const input = memberLoginInput.safeParse(request.body)
+    if (!input.success) { response.status(401).json({ error: 'Email or password is incorrect.' }); return }
+    const user = await database.user.findFirst({ where: { role: 'MEMBER', active: true, member: { loginEmail: input.data.email, archivedAt: null } } })
+    const matches = await bcrypt.compare(input.data.password, user?.passwordHash ?? dummyHash)
+    if (!matches || !user?.accountActivatedAt || !user.passwordHash) {
+      response.status(401).json({ error: 'Email or password is incorrect.' }); return
+    }
+    const active = await database.$transaction(async (transaction) => {
+      const locked = await transaction.user.updateMany({ where: { id: user.id, active: true, passwordHash: user.passwordHash,
+        member: { loginEmail: input.data.email, archivedAt: null } }, data: { updatedAt: new Date() } })
+      if (!locked.count) return null
+      return transaction.session.create({ data: { userId: user.id, expiresAt: new Date(Date.now() + sessionDuration * 1000) } })
+    })
+    if (!active) { response.status(401).json({ error: 'Email or password is incorrect.' }); return }
+    await sendSession(response, active, user)
+  })
   router.get('/me', requireSession, (_request, response) => response.json({ account: response.locals.account }))
   router.post('/logout', requireSession, async (_request, response) => {
     await database.session.updateMany({

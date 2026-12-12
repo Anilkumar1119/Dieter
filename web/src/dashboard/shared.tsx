@@ -23,7 +23,8 @@ export const planTerm = (months: number) => ({ 1: 'Monthly', 3: 'Quarterly', 12:
 export const balance = (bill: Bill) => Math.max(0, bill.amountPaise - bill.payments.reduce((sum, payment) => sum + payment.amountPaise, 0))
 export const accountStatus = (profile: Profile) => profile.archivedAt ? 'Archived' : !profile.user.active ? 'Disabled' : !profile.loginEmail ? 'Email required' : profile.user.accountActivatedAt ? 'Active' : 'Setup pending'
 export const feeStatus = (bill: Bill, today?: string) => bill.status === 'PAID' ? 'Paid' : bill.status === 'VOID' ? 'Void'
-  : today && bill.dueDate.slice(0, 10) < today.slice(0, 10) ? 'Overdue'
+  : balance(bill) < bill.amountPaise ? 'Partially paid'
+    : today && bill.dueDate.slice(0, 10) < today.slice(0, 10) ? 'Overdue'
     : today && bill.dueDate.slice(0, 10) === today.slice(0, 10) ? 'Due today' : 'Unpaid'
 
 export const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6'
@@ -83,7 +84,7 @@ export function PageFrame({ title, label, children, onLogout, loggingOut, notifi
 export function Status({ children }: { children: string }) {
   const style = ['Paid', 'Active'].includes(children) ? 'bg-emerald-100 text-emerald-950'
     : ['Overdue', 'Disabled'].includes(children) ? 'bg-rose-100 text-rose-950'
-      : ['Due today', 'Unpaid', 'Setup pending'].includes(children) ? 'bg-amber-100 text-amber-950' : 'bg-slate-100 text-slate-800'
+      : ['Due today', 'Unpaid', 'Partially paid', 'Setup pending'].includes(children) ? 'bg-amber-100 text-amber-950' : 'bg-slate-100 text-slate-800'
   return <span className={'inline-block rounded-md px-2.5 py-1 text-sm font-medium ' + style}>{children}</span>
 }
 
@@ -119,11 +120,13 @@ export function Bills({ history, today, onChange, role, onRecord }: {
         <h2 className="text-lg font-semibold">Bills</h2>
         {bills.length ? <div className="mt-3 overflow-x-auto"><table aria-label="Recent bills" className="w-full text-sm">
           <thead><tr className="border-b border-slate-200 text-slate-700">
-            {['Plan', 'Due date', 'Amount', 'Status', ...(onRecord ? ['Action'] : [])].map((text) => <th key={text} scope="col" className={cell}>{text}</th>)}
+            {['Plan', 'Due date', 'Amount', 'Paid', 'Balance', 'Status', 'PDF', ...(onRecord ? ['Action'] : [])].map((text) => <th key={text} scope="col" className={cell}>{text}</th>)}
           </tr></thead><tbody>
             {bills.map((bill) => <tr key={bill.id} className="border-b border-slate-100"><td className={cell}>{bill.planName}</td>
               <td className={cell}>{dateLabel(bill.dueDate)}</td><td className={cell}>{inr(bill.amountPaise)}</td>
+              <td className={cell}>{inr(bill.amountPaise - balance(bill))}</td><td className={cell}>{inr(balance(bill))}</td>
               <td className={cell}><Status>{feeStatus(bill, today)}</Status></td>
+              <td className={cell}><a className="text-emerald-900 underline" href={'/api/' + role + '/bills/' + bill.id + '/pdf'}>Download bill</a></td>
               {onRecord && <td className={cell}>{bill.status === 'OPEN' && balance(bill) > 0 &&
                 <button type="button" className={secondary} onClick={() => onRecord(bill)}>Record payment</button>}</td>}
             </tr>)}
@@ -140,7 +143,7 @@ export function Bills({ history, today, onChange, role, onRecord }: {
               <td className={cell}>{dateLabel(payment.receivedAt)}</td><td className={cell}>{inr(payment.amountPaise)}</td>
               <td className={cell}>{({ CASH: 'Cash', BANK_TRANSFER: 'Bank transfer', OFFLINE_UPI: 'Offline UPI', ONLINE_UPI: 'Online UPI' } as Record<string, string>)[payment.method] ?? payment.method}</td><td className={cell}><div className="flex flex-wrap gap-2">
                 <a className="font-medium text-emerald-900 underline" href={'/api/' + role + '/payments/' + payment.id + '/receipt'} target="_blank" rel="noreferrer">View receipt</a>
-                <a className="text-emerald-900 underline" href={'/api/' + role + '/payments/' + payment.id + '/receipt?download=1'}>Download</a>
+                <a className="text-emerald-900 underline" href={'/api/' + role + '/payments/' + payment.id + '/receipt.pdf'}>Download</a>
               </div><span className="mt-1 block text-xs text-slate-700">{payment.receiptNumber}</span></td>
             </tr>)}
           </tbody></table></div> : <p className="mt-3 text-slate-700">No payments have been recorded.</p>}

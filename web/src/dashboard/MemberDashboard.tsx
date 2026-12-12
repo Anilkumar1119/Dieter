@@ -1,10 +1,11 @@
 import NotificationBell from './NotificationBell'
+import { MemberPaymentProof } from './PaymentProof'
 import { useState } from 'react'
 import { balance, Bills, dateLabel, Feedback, feeStatus, inr, PageFrame, panel, planTerm, Status, useResource, type Bill, type BillHistory, type Profile } from './shared'
 
 export default function MemberDashboard({ onLogout, loggingOut, error }: { onLogout: () => void; loggingOut: boolean; error: string }) {
   const [billPage, setBillPage] = useState(1)
-  const result = useResource<BillHistory & { profile: Profile | null; openBill: Bill | null; today: string }>('/member/dashboard?billPage=' + billPage)
+  const result = useResource<BillHistory & { profile: Profile | null; openBill: Bill | null; totalDuePaise: number; today: string }>('/member/dashboard?billPage=' + billPage)
   const data = result.data
   const profile = data?.profile
   const membership = profile?.membership
@@ -23,7 +24,7 @@ export default function MemberDashboard({ onLogout, loggingOut, error }: { onLog
           <p className="mt-2 text-xl font-semibold">{membership?.nextBillingDate ? dateLabel(membership.nextBillingDate) : 'Unavailable'}</p>
           <p className="mt-1 text-slate-700">Admitted {dateLabel(profile.admissionDate)}</p>
         </section>
-        <section className={panel}><h2 className="text-sm font-semibold text-slate-700">Oldest unpaid bill</h2>
+        <section className={panel}><h2 className="text-sm font-semibold text-slate-700">Total amount due</h2><p className="mt-2 text-xl font-semibold">{inr(data.totalDuePaise)}</p><p className="mt-1 text-sm text-slate-700">Across all unpaid bills</p><h3 className="mt-3 text-sm font-semibold">Oldest unpaid bill</h3>
           {open ? <><p className="mt-2 text-xl font-semibold">{inr(balance(open))}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2"><Status>{feeStatus(open, data.today)}</Status><span>{dateLabel(open.dueDate)}</span></div>
           </> : <p className="mt-2 text-xl font-semibold">{membership ? 'No open bills' : 'Unavailable'}</p>}
@@ -36,6 +37,7 @@ export default function MemberDashboard({ onLogout, loggingOut, error }: { onLog
           <div className="min-w-0"><dt className="text-sm text-slate-700">Email</dt><dd className="break-all">{profile.email || 'No email added'}</dd></div>
         </dl>
       </section>
+      <MemberPaymentProof bills={data.bills} />
       <Bills history={data} today={data.today} onChange={setBillPage} role="member" />
     </div>}
   </PageFrame>

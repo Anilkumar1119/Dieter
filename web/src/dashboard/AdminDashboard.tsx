@@ -1,12 +1,13 @@
 import NotificationBell from './NotificationBell'
 import { useState, type FormEvent } from 'react'
 import PaymentForm from './PaymentForm'
+import { AdminPaymentReview, AdminPaymentSettings } from './PaymentProof'
 import {
   accountStatus, api, balance, Bills, cell, dateLabel, Feedback, feeStatus, field, inr, PageFrame, Pagination, panel, planTerm, primary,
   secondary, Status, useResource, type AdminSummary, type Bill, type BillHistory, type Plan, type Profile,
 } from './shared'
 
-type Tab = 'Overview' | 'Members' | 'Fee plans'
+type Tab = 'Overview' | 'Members' | 'Fee plans' | 'Payments'
 type Sort = 'name' | 'admission' | 'phone'
 type Filter = { q: string; page: number; sort: Sort; order: 'asc' | 'desc'; status: string }
 type MemberList = { records: Profile[]; total: number; page: number; pages: number }
@@ -70,7 +71,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
         const created = await api<{ id: string }>('/admin/members', 'POST', body)
         openMember(created.id)
       }
-      return existing ? 'Member updated.' : 'Member added. They can request a sign-in code using their registered email.'
+      return existing ? 'Member updated.' : 'Member added. They can verify their email and set a password.'
     })
   }
 
@@ -125,7 +126,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
 
   return <PageFrame notificationBell={<NotificationBell role="admin" />} title="Gym management" label="Admin dashboard" onLogout={onLogout} loggingOut={loggingOut}>
     <nav aria-label="Admin sections" className="mb-5 flex flex-wrap gap-2">
-      {(['Overview', 'Members', 'Fee plans'] as const).map((item) => <button key={item} type="button"
+      {(['Overview', 'Members', 'Fee plans', 'Payments'] as const).map((item) => <button key={item} type="button"
         className={tab === item ? primary : secondary} aria-pressed={tab === item} disabled={busy} onClick={() => switchTab(item)}>{item}</button>)}
     </nav>
     <Feedback error={error || signOutError} message={notice} />
@@ -241,10 +242,18 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
             </button></div>
           </form>
         </>}
+        {profile && !profile.archivedAt && <div className="mt-5 border-t border-slate-200 pt-4">
+          <h3 className="font-semibold">Billing for {profile.fullName}</h3>
+          <p className="mt-1 text-sm text-slate-700">The plan and admission date set the billing period. Bills due through today are generated once; open a bill below to download its PDF or record payment.</p>
+          <button type="button" className={secondary + ' mt-3'} disabled={busy} onClick={() => void change(async () => {
+            const result = await api<{ bills: number }>('/admin/members/' + profile.id + '/bills/generate', 'POST')
+            return result.bills ? result.bills + ' due bill(s) generated.' : 'Bills are already up to date.'
+          })}>Generate due bill</button>
+        </div>}
         {profile && <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
           {!profile.archivedAt && <>
             {profile.user.active && !profile.loginEmail && <p className="w-full text-sm text-slate-700">Save a unique member email address to enable sign-in.</p>}
-            {profile.user.active && profile.loginEmail && <button type="button" className={secondary} disabled={busy} onClick={() => action(profile, 'invite')}>Email sign-in code</button>}
+            {profile.user.active && profile.loginEmail && <button type="button" className={secondary} disabled={busy} onClick={() => action(profile, 'invite')}>Send activation code</button>}
             <button type="button" className={secondary} disabled={busy} onClick={() => action(profile, 'toggle')}>{profile.user.active ? 'Disable sign-in' : 'Enable sign-in'}</button>
             <button type="button" className={secondary} disabled={busy} onClick={() => action(profile, 'archive')}>Archive member</button>
           </>}
@@ -253,6 +262,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
       </section>}
       {record.data && <Bills history={record.data} onChange={setBillPage} role="admin" onRecord={setPaymentBill} />}
     </div>}
+    {tab === 'Payments' && <div className="space-y-5"><AdminPaymentSettings /><AdminPaymentReview onConfirmed={() => setVersion((current) => current + 1)} /></div>}
     {tab === 'Fee plans' && <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Fee plans</h2>
         <button type="button" className={primary} disabled={busy} onClick={() => setPlanEditor('add')}>Add plan</button></div>

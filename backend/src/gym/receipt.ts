@@ -30,11 +30,11 @@ export function sendReceipt(response: Response, receipt: {
     ['Amount received', money(receipt.amountPaise)],
   ].map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd>').join('')
   response.set('Cache-Control', 'private, no-store')
-  if (download) response.attachment('gym-receipt-' + receipt.id + '.html')
+  if (download) response.attachment('airfit-receipt-' + receipt.id + '.html')
   response.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
   response.type('html').send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gym payment receipt</title><style>
+<title>Airfit payment receipt</title><style>
 body{font:1rem/1.5 system-ui,sans-serif;color:#15352c;background:#eef5f1;margin:0;padding:1rem}
 main{max-width:33rem;margin:2rem auto;padding:2rem;background:white;border:1px solid #cbdcd3;border-radius:1rem}
 h1{margin-top:0}dl{display:grid;grid-template-columns:minmax(7rem,1fr) 1.5fr;gap:.75rem}

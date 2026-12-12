@@ -31,6 +31,7 @@ function App() {
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
+  const [mode, setMode] = useState<'login' | 'activate' | 'reset'>('login')
   const [codeSent, setCodeSent] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -56,7 +57,7 @@ function App() {
   }
 
   async function requestCode() {
-    const result = await request('/member/code/request', { email })
+    const result = await request(mode === 'activate' ? '/member/activation/request' : '/member/password-reset/request', { email })
     setNotice(result.message ?? '')
     setCodeSent(true)
   }
@@ -68,12 +69,15 @@ function App() {
       if (adminSignIn) {
         const result = await request('/admin/login', { phone: data.get('phone'), password: data.get('password') })
         setAccount(result.account)
-      } else if (codeSent) {
-        const result = await request('/member/code/verify', { email, code: data.get('code') })
+      } else if (mode === 'login') {
+        const result = await request('/member/login', { email, password: data.get('password') })
         setAccount(result.account)
-      } else {
-        await requestCode()
-      }
+      } else if (codeSent) {
+        if (data.get('password') !== data.get('confirmPassword')) throw new Error('Passwords do not match.')
+        const result = await request(mode === 'activate' ? '/member/activation/complete' : '/member/password-reset/complete',
+          { email, code: data.get('code'), password: data.get('password') })
+        setAccount(result.account)
+      } else await requestCode()
     })
   }
 
@@ -88,9 +92,9 @@ function App() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl items-center px-5 py-10">
       <section className="w-full rounded-3xl border border-emerald-900/15 bg-white p-6 shadow-sm sm:p-10">
-        <p className="mb-3 font-semibold text-emerald-800">Gym Member Management</p>
+        <p className="mb-3 font-semibold text-emerald-800">Airfit</p>
         <h1 className="text-3xl font-semibold tracking-tight text-emerald-950 sm:text-4xl">
-          {checking ? 'Checking your session' : adminSignIn ? 'Admin sign in' : 'Member sign in'}
+          {checking ? 'Checking your session' : adminSignIn ? 'Admin sign in' : mode === 'activate' ? 'Activate your membership' : mode === 'reset' ? 'Reset your password' : 'Member sign in'}
         </h1>
         {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-emerald-950">{notice}</p>}
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-red-900">{error}</p>}
@@ -105,7 +109,7 @@ function App() {
                   <input className={fieldClass} name="password" type="password" autoComplete="current-password" maxLength={72} required />
                 </label>
               </> : <>
-                <p className="text-sm text-slate-700">Use the email address registered with your gym. We’ll email you a six-digit code to sign in.</p>
+                <p className="text-sm text-slate-700">{mode === 'login' ? 'Enter your registered email and password.' : 'Enter the email address saved by your gym to receive a verification code.'}</p>
                 <label className="block font-medium">Registered email address
                   <input className={fieldClass} value={email} onChange={(event) => {
                     setEmail(event.target.value)
@@ -114,20 +118,30 @@ function App() {
                     setError('')
                   }} name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} required />
                 </label>
-                {codeSent && <label className="block font-medium">Email verification code
+                {codeSent && mode !== 'login' && <label className="block font-medium">Email verification code
                   <input className={fieldClass} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+                </label>}
+                {(mode === 'login' || codeSent) && <label className="block font-medium">{mode === 'login' ? 'Password' : 'New password'}
+                  <input className={fieldClass} name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 1 : 12} maxLength={72} required />
+                </label>}
+                {mode !== 'login' && codeSent && <label className="block font-medium">Confirm new password
+                  <input className={fieldClass} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />
                 </label>}
               </>}
               <div className="flex flex-wrap items-center gap-4">
                 <button className={buttonClass} type="submit" disabled={busy}>
-                  {busy ? 'Please wait…' : adminSignIn ? 'Sign in' : codeSent ? 'Verify and sign in' : 'Email me a code'}
+                  {busy ? 'Please wait…' : adminSignIn || mode === 'login' ? 'Sign in' : codeSent ? 'Verify and set password' : 'Email me a code'}
                 </button>
-                {!adminSignIn && codeSent && <button type="button" disabled={busy}
+                {!adminSignIn && mode !== 'login' && codeSent && <button type="button" disabled={busy}
                   className="font-medium text-emerald-900 underline" onClick={() => void run(requestCode)}>Send another code</button>}
               </div>
             </form>
             <nav aria-label="Account options" className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-emerald-900 underline">
-              {adminSignIn ? <><a href="/admin/setup">Create first admin account</a><a href="/member/login">Member sign in</a></> : <a href="/admin/login">Admin sign in</a>}
+              {adminSignIn ? <><a href="/admin/setup">Create first admin account</a><a href="/member/login">Member sign in</a></> : <>
+                {(['login', 'activate', 'reset'] as const).filter((item) => item !== mode).map((item) => <button key={item} type="button" onClick={() => { setMode(item); setCodeSent(false); setError(''); setNotice('') }}>
+                  {item === 'login' ? 'Member sign in' : item === 'activate' ? 'Activate account' : 'Forgot password?'}</button>)}
+                <a href="/admin/login">Admin sign in</a>
+              </>}
             </nav>
           </>
         )}

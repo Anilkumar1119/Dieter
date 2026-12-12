@@ -16,7 +16,7 @@ export async function serializable<T>(
   }
 }
 
-export async function issueDueBills(database: PrismaClient, now = new Date()) {
+export async function issueDueBills(database: PrismaClient, now = new Date(), memberId?: string) {
   const today = gymToday(now)
   let after: string | undefined
   let memberships = 0
@@ -26,7 +26,7 @@ export async function issueDueBills(database: PrismaClient, now = new Date()) {
       where: {
         nextBillingDate: { lte: today },
         endsOn: null,
-        member: { archivedAt: null },
+        member: { archivedAt: null, ...(memberId ? { id: memberId } : {}) },
         ...(after ? { id: { gt: after } } : {}),
       },
       select: { id: true },
