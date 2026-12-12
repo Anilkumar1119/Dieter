@@ -11,6 +11,7 @@
     "db:seed": "prisma generate && prisma db seed",
     "start": "node dist/server.js",
     "auth:create-admin": "prisma generate && node --import tsx prisma/create-admin.ts",
+    "auth:reset-admin": "prisma generate && node --import tsx prisma/reset-admin.ts",
     "billing:run": "prisma generate && node --import tsx src/jobs/run-billing.ts",
     "reminders:run": "prisma generate && node --import tsx src/jobs/run-reminders.ts"
   },
