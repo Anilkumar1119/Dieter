@@ -27,6 +27,7 @@ const bootstrapInput = phoneInput.extend({
   token: setupToken,
   password: z.string().min(12).max(72).refine((value) => Buffer.byteLength(value) <= 72),
 })
+const recoveryInput = bootstrapInput
 const invalidInput = 'Check the phone number and password and try again.'
 const invalidCode = 'The code is invalid or expired. Request a new code and try again.'
 const sent = 'If this email belongs to an eligible member, a code is on its way. Check your inbox and spam folder.'
@@ -336,6 +337,48 @@ export function createAuth(
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034') throw error
     }
     response.status(409).json({ error: 'Admin setup was completed or changed. Refresh the setup page.' })
+  })
+
+  router.get('/admin/recover', limit(30), async (_request, response) => {
+    const token = setupToken.safeParse(process.env.ADMIN_RECOVERY_TOKEN)
+    const digest = token.success ? createHmac('sha256', options.secret).update('admin-recovery:' + token.data).digest('hex') : ''
+    const used = digest && await database.auditLog.findFirst({ where: { action: 'ADMIN_RECOVERY_TOKEN_USED', entityType: 'RecoveryToken', entityId: digest }, select: { id: true } })
+    response.json({ status: token.success && !used ? 'available' : 'closed' })
+  })
+
+  router.post('/admin/recover', limit(5), async (request, response) => {
+    const configured = setupToken.safeParse(process.env.ADMIN_RECOVERY_TOKEN)
+    const input = recoveryInput.safeParse(request.body)
+    if (!configured.success || !input.success || !timingSafeEqual(Buffer.from(configured.data, 'hex'), Buffer.from(input.data.token, 'hex'))) {
+      response.status(403).json({ error: 'Recovery is unavailable or the details are incorrect.' }); return
+    }
+    const digest = createHmac('sha256', options.secret).update('admin-recovery:' + configured.data).digest('hex')
+    const passwordHash = await bcrypt.hash(input.data.password, 12)
+    try {
+      const recovered = await database.$transaction(async (transaction) => {
+        const used = await transaction.auditLog.findFirst({ where: { action: 'ADMIN_RECOVERY_TOKEN_USED', entityType: 'RecoveryToken', entityId: digest } })
+        const admins = await transaction.user.findMany({ where: { role: 'ADMIN' }, select: { id: true, phone: true }, take: 2 })
+        if (used || admins.length !== 1) return false
+        await transaction.user.update({ where: { id: admins[0].id }, data: {
+          phone: input.data.phone, passwordHash, active: true, accountActivatedAt: new Date(),
+        } })
+        await transaction.session.updateMany({ where: { userId: admins[0].id, revokedAt: null }, data: { revokedAt: new Date() } })
+        await transaction.auditLog.create({ data: {
+          actorId: admins[0].id, action: 'ADMIN_RECOVERY_TOKEN_USED', entityType: 'RecoveryToken', entityId: digest,
+        } })
+        return true
+      }, { isolationLevel: 'Serializable' })
+      if (!recovered) { response.status(409).json({ error: 'Recovery has already been used or requires operator review.' }); return }
+      response.json({ message: 'Admin login updated. Sign in with the new mobile number and password.' })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        response.status(409).json({ error: 'That mobile number is already in use.' }); return
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        response.status(409).json({ error: 'Another recovery attempt was processed. Refresh and try again.' }); return
+      }
+      throw error
+    }
   })
 
   router.post('/admin/login', limit(15), limitSignInByPhone, adminLogin)
