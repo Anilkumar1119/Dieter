@@ -22,7 +22,13 @@ app.disable('x-powered-by')
 if (process.env.VERCEL === '1') app.set('trust proxy', 1)
 app.use(helmet({
   strictTransportSecurity: secure,
-  contentSecurityPolicy: secure ? undefined : { directives: { upgradeInsecureRequests: null } },
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  contentSecurityPolicy: { directives: {
+    scriptSrc: ["'self'", 'https://accounts.google.com'],
+    frameSrc: ["'self'", 'https://accounts.google.com'],
+    connectSrc: ["'self'", 'https://accounts.google.com'],
+    ...(secure ? {} : { upgradeInsecureRequests: null }),
+  } },
 }))
 
 app.get('/api/health', (_request, response) => {
@@ -43,6 +49,7 @@ if (DATABASE_URL) {
     origin: origin.origin,
     secure,
     email: createEmailVerification(),
+    googleClientId: process.env.GOOGLE_CLIENT_ID,
   })
   app.use('/api/auth', auth.router)
   const gym = createGymRoutes(database, auth, origin.origin)
