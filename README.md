@@ -98,6 +98,10 @@ Generate a private setup token with `node -p "require('node:crypto').randomBytes
 Add the result as a sensitive `ADMIN_SETUP_TOKEN` variable in Vercel Production and redeploy the current release.
 Open `/admin/setup`, enter the token and the mobile number and password you want to use for admin sign-in. The setup route closes after the first admin is created. Remove the environment variable and redeploy after setup.
 
+### Recover an existing admin account
+
+If the existing admin password is lost, a database operator can reset that account using its exact registered mobile number. This requires private database access; the public first-admin setup page cannot reset an account. On a trusted machine, set `DATABASE_URL` to the production database and set `ADMIN_RESET_PHONE` and a new `ADMIN_RESET_PASSWORD` in the process environment, then run `npm run auth:reset-admin --workspace api`. The command changes only an active admin with that exact number, revokes its sessions, and writes an audit entry. Keep the password out of chat, shell history, source control, and logs; unset the temporary variables afterward. If the registered number is unknown, identify the admin through a trusted database operator before running the command.
+
 ## Airfit payment workflow (new, requires migration)
 
 The `20261212000100_airfit_payment_proofs` migration adds gym payment settings and private payment submissions. Apply migrations to a backed-up staging database before production.
