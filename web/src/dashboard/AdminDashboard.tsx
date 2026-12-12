@@ -24,6 +24,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const [filter, setFilter] = useState<Filter>({ q: '', page: 1, sort: 'name', order: 'asc', status: 'current' })
   const [busy, setBusy] = useState(false)
   const [paymentBill, setPaymentBill] = useState<Bill | null>(null)
+  const [billPreview, setBillPreview] = useState<{ member: string; mobile: string; plan: string; amountPaise: number; periodStart: string; periodEnd: string; dueDate: string; existingBillId: string | null } | null>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const summary = useResource<AdminSummary>(tab === 'Overview' ? '/admin/dashboard?duePage=' + duePage : null, version)
@@ -42,6 +43,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   function switchTab(next: Tab) {
     setTab(next)
     setPaymentBill(null)
+    setBillPreview(null)
     setManagement(null)
     setPlanEditor(null)
     setNotice('')
@@ -256,10 +258,20 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
         {profile && !profile.archivedAt && <div className="mt-5 border-t border-slate-200 pt-4">
           <h3 className="font-semibold">Billing for {profile.fullName}</h3>
           <p className="mt-1 text-sm text-slate-700">The plan and admission date set the billing period. Bills due through today are generated once; open a bill below to download its PDF or record payment.</p>
+          <button type="button" className={secondary + ' mt-3 mr-2'} disabled={busy} onClick={() => void change(async () => {
+            setBillPreview(await api('/admin/members/' + profile.id + '/bills/preview'))
+            return 'Bill preview loaded. Nothing has been saved.'
+          })}>Preview bill</button>
           <button type="button" className={secondary + ' mt-3'} disabled={busy} onClick={() => void change(async () => {
             const result = await api<{ bills: number }>('/admin/members/' + profile.id + '/bills/generate', 'POST')
+            setBillPreview(null)
             return result.bills ? result.bills + ' due bill(s) generated.' : 'Bills are already up to date.'
           })}>Generate due bill</button>
+          {billPreview && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status">
+            <h4 className="font-semibold">Bill preview · {billPreview.existingBillId ? 'Already issued' : 'Not yet issued'}</h4>
+            <p>{billPreview.member} · {billPreview.mobile} · {billPreview.plan}</p>
+            <p>{dateLabel(billPreview.periodStart)} to {dateLabel(billPreview.periodEnd)} · Due {dateLabel(billPreview.dueDate)} · {inr(billPreview.amountPaise)}</p>
+          </div>}
         </div>}
         {profile && <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
           {!profile.archivedAt && <>
