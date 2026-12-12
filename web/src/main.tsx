@@ -149,7 +149,7 @@ function App() {
               }} />
             </div>}
             <nav aria-label="Account options" className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-emerald-900 underline">
-              {adminSignIn ? <><a href="/admin/setup">Create first admin account</a><a href="/member/login">Member sign in</a></> : <>
+              {adminSignIn ? <a href="/member/login">Member sign in</a> : <>
                 {(['login', 'activate', 'reset'] as const).filter((item) => item !== mode).map((item) => <button key={item} type="button" onClick={() => { setMode(item); setCodeSent(false); setError(''); setNotice('') }}>
                   {item === 'login' ? 'Member sign in' : item === 'activate' ? 'Activate account' : 'Forgot password?'}</button>)}
                 <a href="/admin/login">Admin sign in</a>
