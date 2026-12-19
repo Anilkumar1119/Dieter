@@ -189,7 +189,14 @@ export function createAuth(
         throw error
       }
     }
-    await sender.send({ to: email, code, requestId: deliveryId })
+    try {
+      await sender.send({ to: email, code, requestId: deliveryId })
+    } catch (error) {
+      // A rejected delivery must not leave an unusable challenge blocking retries.
+      await database.accountChallenge.deleteMany({ where: { userId, purpose: challengePurpose, deliveryId, codeDigest: null } })
+      throw error
+    }
+
     const saved = await database.accountChallenge.updateMany({
       where: { userId, purpose: challengePurpose, deliveryId, user: { active: true, member: { loginEmail: email, archivedAt: null } } },
       data: { codeDigest: digestCode(deliveryId, code).toString('hex') },
