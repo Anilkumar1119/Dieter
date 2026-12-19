@@ -270,8 +270,8 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
 
   admin.post('/members/:id/password', write(async (request, response) => {
     const id = z.uuid().safeParse(request.params.id)
-    const input = z.object({ password: z.string().min(12).max(72).refine(value => Buffer.byteLength(value) <= 72) }).safeParse(request.body)
-    if (!id.success || !input.success) { fail(response, 'Use a password of at least 12 characters and at most 72 bytes.'); return }
+    const input = z.object({ password: z.string().min(8).max(72).refine(value => Buffer.byteLength(value) <= 72) }).safeParse(request.body)
+    if (!id.success || !input.success) { fail(response, 'Use a password of at least 8 characters and at most 72 bytes.'); return }
     const hash = await bcrypt.hash(input.data.password, 12)
     await database.$transaction(async (tx) => {
       const member = await tx.member.findFirst({ where: { id: id.data, archivedAt: null, user: { role: 'MEMBER' } }, select: { userId: true } })
