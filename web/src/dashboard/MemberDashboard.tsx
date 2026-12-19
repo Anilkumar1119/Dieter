@@ -8,7 +8,7 @@ import { balance, Bills, dateLabel, Feedback, feeStatus, inr, PageFrame, panel, 
 export default function MemberDashboard({ onLogout, loggingOut, error, onGoogleCredential }: { onLogout: () => void; loggingOut: boolean; error: string; onGoogleCredential: (credential: string) => Promise<string> }) {
   const [billPage, setBillPage] = useState(1)
   const [googleNotice, setGoogleNotice] = useState('')
-  const result = useResource<BillHistory & { profile: Profile | null; openBill: Bill | null; totalDuePaise: number; today: string }>('/member/dashboard?billPage=' + billPage)
+  const result = useResource<BillHistory & { profile: Profile | null; openBill: Bill | null; totalDuePaise: number; today: string }>('/member/dashboard?billPage=' + billPage, 0, true)
   const data = result.data
   const profile = data?.profile
   const membership = profile?.membership

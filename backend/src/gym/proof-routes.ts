@@ -48,13 +48,29 @@ export function mountProofRoutes(admin: Router, member: Router, db: PrismaClient
     if (!input.success || (input.data.screenshot && !image)) {
       response.status(400).json({ error: 'Enter an amount and reference; screenshots must be PNG or JPEG under 1 MB.' }); return
     }
-    const memberRecord = await db.member.findUnique({ where: { userId: response.locals.account.id }, select: { id: true } })
-    const bill = await db.bill.findFirst({ where: { id: input.data.billId, status: 'OPEN', membership: { memberId: memberRecord?.id } }, select: { id: true } })
-    if (!memberRecord || !bill) { response.status(404).json({ error: 'Open bill not found.' }); return }
-    const created = await db.paymentSubmission.create({ data: { billId: bill.id, memberId: memberRecord.id,
-      amountPaise: input.data.amountPaise, reference: input.data.reference,
-      ...(image ? { screenshot: image.bytes, screenshotMime: image.mime } : {}) }, select: { id: true, status: true } })
-    response.status(201).json({ submission: created })
+    // Serialize with bill voiding and payment recording so a proof cannot be attached to a closed bill.
+    const outcome = await serializable(db, async (tx) => {
+      const memberRecord = await tx.member.findFirst({ where: { userId: response.locals.account.id, archivedAt: null }, select: { id: true } })
+      if (!memberRecord) return { error: 'Open bill not found.' } as const
+      const bill = await tx.bill.findFirst({ where: { id: input.data.billId, status: 'OPEN',
+        membership: { memberId: memberRecord.id } }, select: { id: true, amountPaise: true } })
+      if (!bill) return { error: 'Open bill not found.' } as const
+      const paid = await tx.payment.aggregate({ where: { billId: bill.id }, _sum: { amountPaise: true } })
+      if (input.data.amountPaise > bill.amountPaise - (paid._sum.amountPaise ?? 0)) {
+        return { error: 'The submitted amount exceeds the bill balance.' } as const
+      }
+      const [existingProof, existingPayment] = await Promise.all([
+        tx.paymentSubmission.findFirst({ where: { reference: input.data.reference, status: { in: ['PENDING', 'CONFIRMED'] } }, select: { id: true } }),
+        tx.payment.findFirst({ where: { method: 'OFFLINE_UPI', reference: input.data.reference }, select: { id: true } }),
+      ])
+      if (existingProof || existingPayment) return { error: 'This UPI reference has already been submitted or recorded.' } as const
+      const submission = await tx.paymentSubmission.create({ data: { billId: bill.id, memberId: memberRecord.id,
+        amountPaise: input.data.amountPaise, reference: input.data.reference,
+        ...(image ? { screenshot: image.bytes, screenshotMime: image.mime } : {}) }, select: { id: true, status: true } })
+      return { submission } as const
+    })
+    if ('error' in outcome) { response.status(409).json({ error: outcome.error }); return }
+    response.status(201).json(outcome)
   })
   member.get('/payment-submissions', async (_request, response) => {
     response.json({ submissions: await db.paymentSubmission.findMany({ where: { member: { userId: response.locals.account.id } },
