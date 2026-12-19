@@ -196,7 +196,6 @@ export function createAuth(
       await database.accountChallenge.deleteMany({ where: { userId, purpose: challengePurpose, deliveryId, codeDigest: null } })
       throw error
     }
-
     const saved = await database.accountChallenge.updateMany({
       where: { userId, purpose: challengePurpose, deliveryId, user: { active: true, member: { loginEmail: email, archivedAt: null } } },
       data: { codeDigest: digestCode(deliveryId, code).toString('hex') },
@@ -410,6 +409,23 @@ export function createAuth(
     })
     if (!active) { response.status(401).json({ error: 'Email or password is incorrect.' }); return }
     await sendSession(response, active, user)
+  })
+  router.post('/member/mobile/login', limit(15), limitSignInByPhone, async (request, response) => {
+    const input = loginInput.safeParse(request.body)
+    if (!input.success) { response.status(401).json({ error: 'Mobile number or password is incorrect.' }); return }
+    const user = await database.user.findFirst({ where: { phone: input.data.phone, role: 'MEMBER', active: true, member: { archivedAt: null } } })
+    const matches = await bcrypt.compare(input.data.password, user?.passwordHash ?? dummyHash)
+    if (!matches || !user?.passwordHash || !user.accountActivatedAt) {
+      response.status(401).json({ error: 'Mobile number or password is incorrect.' }); return
+    }
+    const session = await database.$transaction(async (tx) => {
+      const locked = await tx.user.updateMany({ where: { id: user.id, active: true, passwordHash: user.passwordHash,
+        phone: input.data.phone, member: { archivedAt: null } }, data: { updatedAt: new Date() } })
+      if (!locked.count) return null
+      return tx.session.create({ data: { userId: user.id, expiresAt: new Date(Date.now() + sessionDuration * 1000) } })
+    })
+    if (!session) { response.status(401).json({ error: 'Mobile number or password is incorrect.' }); return }
+    await sendSession(response, session, user)
   })
   router.get('/google/config', limit(30), (_request, response) => {
     if (!options.googleClientId) { response.json({ clientId: null }); return }
