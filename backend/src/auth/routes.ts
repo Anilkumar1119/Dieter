@@ -19,7 +19,7 @@ const phoneInput = z.object({ phone })
 const loginInput = phoneInput.extend({ password: z.string().min(1).max(72).refine((value) => Buffer.byteLength(value) <= 72) })
 const emailInput = z.object({ email: memberEmail })
 const codeInput = emailInput.extend({ code: z.string().regex(/^\d{6}$/) })
-const passwordInput = z.string().min(8).max(72).refine((value) => Buffer.byteLength(value) <= 72)
+const passwordInput = z.string().min(6).max(72).refine((value) => Buffer.byteLength(value) <= 72)
 const completeInput = codeInput.extend({ password: passwordInput })
 const memberLoginInput = emailInput.extend({ password: z.string().min(1) })
 const setupToken = z.string().regex(/^[0-9a-f]{64}$/i)
@@ -479,8 +479,8 @@ export function createAuth(
   })
   router.get('/me', requireSession, (_request, response) => response.json({ account: response.locals.account }))
   router.post('/password/change', requireSession, limit(10), async (request, response) => {
-    const input = z.object({ currentPassword: z.string().min(1), newPassword: passwordInput }).safeParse(request.body)
-    if (!input.success) { response.status(400).json({ error: 'Use a new password of at least 8 characters.' }); return }
+    const input = z.object({ currentPassword: z.string().min(1), newPassword: (response.locals.account.role === 'MEMBER' ? passwordInput : bootstrapInput.shape.password) }).safeParse(request.body)
+    if (!input.success) { response.status(400).json({ error: 'Use a longer password within the allowed length.' }); return }
     const user = await database.user.findUnique({ where: { id: response.locals.account.id }, select: { id: true, passwordHash: true, active: true } })
     const valid = await bcrypt.compare(input.data.currentPassword, user?.passwordHash ?? dummyHash)
     if (!valid || !user?.active || !user.passwordHash) { response.status(401).json({ error: 'Current password is incorrect.' }); return }
