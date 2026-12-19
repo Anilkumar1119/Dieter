@@ -27,7 +27,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const [billPreview, setBillPreview] = useState<{ member: string; mobile: string; plan: string; amountPaise: number; periodStart: string; periodEnd: string; dueDate: string; existingBillId: string | null } | null>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const summary = useResource<AdminSummary>(tab === 'Overview' ? '/admin/dashboard?duePage=' + duePage : null, version)
+  const summary = useResource<AdminSummary>(tab === 'Overview' ? '/admin/dashboard?duePage=' + duePage : null, version, true)
   const activity = useResource<{ records: { id: string; action: string; entityType: string; createdAt: string }[]; page: number; pages: number; total: number }>(tab === 'Activity' ? '/admin/audit?page=' + auditPage : null, version)
   const plans = useResource<{ plans: Plan[] }>(tab !== 'Overview' ? '/admin/plans' : null, version)
   const listUrl = '/admin/members?' + new URLSearchParams({ ...filter, page: String(filter.page) })
