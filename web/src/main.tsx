@@ -83,7 +83,7 @@ function App() {
         const result = await request('/admin/login', { phone: data.get('phone'), password: data.get('password') })
         setAccount(result.account)
       } else if (mode === 'login') {
-        const result = await request('/member/login', { email, password: data.get('password') })
+        const result = await request('/member/mobile/login', { phone: data.get('phone'), password: data.get('password') })
         setAccount(result.account)
       } else if (codeSent) {
         if (data.get('password') !== data.get('confirmPassword')) throw new Error('Passwords do not match.')
@@ -126,7 +126,10 @@ function App() {
                   <input className={fieldClass} name="password" type="password" autoComplete="current-password" maxLength={72} required />
                 </label>
               </> : <>
-                <p className="text-sm text-slate-700">{mode === 'login' ? 'Enter your registered email and password.' : 'Enter the email address saved by your gym to receive a verification code.'}</p>
+                <p className="text-sm text-slate-700">{mode === 'login' ? 'Enter your registered mobile number and password.' : 'Enter the email address saved by your gym to receive a verification code.'}</p>
+                {mode === 'login' ? <label className="block font-medium">Registered mobile number
+                  <input className={fieldClass} name="phone" type="tel" autoComplete="username" placeholder="+91 98765 43210" required />
+                </label> :
                 <label className="block font-medium">Registered email address
                   <input className={fieldClass} value={email} onChange={(event) => {
                     setEmail(event.target.value)
@@ -134,7 +137,7 @@ function App() {
                     setNotice('')
                     setError('')
                   }} name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} required />
-                </label>
+                </label>}
                 {codeSent && mode !== 'login' && <label className="block font-medium">Email verification code
                   <input className={fieldClass} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
                 </label>}
@@ -150,7 +153,7 @@ function App() {
                   {busy ? 'Please wait…' : adminSignIn || mode === 'login' ? 'Sign in' : codeSent ? 'Verify and set password' : 'Email me a code'}
                 </button>
                 {!adminSignIn && mode !== 'login' && codeSent && <button type="button" disabled={busy || retrySeconds > 0}
-                  className="font-medium text-emerald-900 underline" onClick={() => void run(requestCode)}>{retrySeconds > 0 ? `Resend in ${retrySeconds}s` : 'Send another code'}</button>}
+                  className="font-medium text-emerald-900 underline disabled:opacity-60" onClick={() => void run(requestCode)}>{retrySeconds > 0 ? `Resend in ${retrySeconds}s` : 'Send another code'}</button>}
               </div>
             </form>
             {!adminSignIn && mode === 'login' && <div className="mt-6 border-t border-slate-200 pt-6">
