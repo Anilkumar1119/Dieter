@@ -25,7 +25,7 @@ const memberLoginInput = emailInput.extend({ password: z.string().min(1) })
 const setupToken = z.string().regex(/^[0-9a-f]{64}$/i)
 const bootstrapInput = phoneInput.extend({
   token: setupToken,
-  password: z.string().min(12).max(72).refine((value) => Buffer.byteLength(value) <= 72),
+  password: z.string().min(6).max(72).refine((value) => Buffer.byteLength(value) <= 72),
 })
 const recoveryInput = bootstrapInput
 const invalidInput = 'Check the phone number and password and try again.'
@@ -306,7 +306,7 @@ export function createAuth(
     if (!configured.success) { response.status(503).json({ error: 'Admin setup is not configured.' }); return }
     const input = bootstrapInput.safeParse(request.body)
     if (!input.success) {
-      response.status(400).json({ error: 'Check your phone number, setup token and password length (12 characters to 72 bytes).' })
+      response.status(400).json({ error: 'Check your phone number, setup token and password length (6 characters to 72 bytes).' })
       return
     }
     const provided = Buffer.from(input.data.token, 'hex')
