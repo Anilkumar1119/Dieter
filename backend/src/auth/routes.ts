@@ -57,7 +57,8 @@ export function createAuth(
   const cookieName = options.secure ? '__Host-gym_session' : 'gym_session'
   const cookie = { httpOnly: true, secure: options.secure, sameSite: 'lax' as const, path: '/' }
   const googleNonceCookie = options.secure ? '__Host-airfit_google_nonce' : 'airfit_google_nonce'
-  const dummyHash = bcrypt.hashSync(randomUUID(), 12)
+  // A fixed dummy hash keeps unknown-account comparisons expensive without blocking cold starts.
+  const dummyHash = '$2b$12$RvbqzuV3k020UE4fTGTJb.CF971OFVHXqwa3Yxz/mpUSgJdwrO2Oi'
 
   const requireSession: RequestHandler = async (request, response, next) => {
     const value = request.headers.cookie?.split(';').map((part) => part.trim())
@@ -111,10 +112,19 @@ export function createAuth(
   })
 
   const adminLogin: RequestHandler = async (request, response) => {
+    const started = performance.now()
+    const timings: string[] = []
+    function mark(name: string, since: number) {
+      timings.push(name + ';dur=' + (performance.now() - since).toFixed(1))
+      response.set('Server-Timing', timings.join(', '))
+      return performance.now()
+    }
     const input = loginInput.safeParse(request.body)
     if (!input.success) { response.status(400).json({ error: invalidInput }); return }
     const user = await database.user.findUnique({ where: { phone: input.data.phone } })
+    const lookupFinished = mark('account_lookup', started)
     const matches = await bcrypt.compare(input.data.password, user?.passwordHash ?? dummyHash)
+    const verificationFinished = mark('password_check', lookupFinished)
     if (!matches || !user?.active || user.role !== 'ADMIN' || !user.passwordHash || !user.accountActivatedAt) {
       response.status(401).json({ error: 'Phone number or password is incorrect.' })
       return
@@ -131,6 +141,7 @@ export function createAuth(
         data: { userId: user.id, expiresAt: new Date(Date.now() + sessionDuration * 1000) },
       })
     })
+    mark('session_create', verificationFinished)
     if (!dbSession) { response.status(401).json({ error: 'Phone number or password is incorrect.' }); return }
     await sendSession(response, dbSession, user)
   }
