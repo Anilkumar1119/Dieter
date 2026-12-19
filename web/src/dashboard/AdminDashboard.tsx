@@ -256,6 +256,22 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
           </form>
         </>}
         {profile && !profile.archivedAt && <div className="mt-5 border-t border-slate-200 pt-4">
+          <form className="mb-5 space-y-3" onSubmit={(event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const values = new FormData(form)
+            if (values.get('password') !== values.get('confirm')) { setError('Passwords do not match.'); return }
+            void change(async () => {
+              await api('/admin/members/' + profile.id + '/password', 'POST', { password: values.get('password') })
+              form.reset()
+              return 'Member password set. Previous sessions were signed out.'
+            })
+          }}>
+            <h3 className="font-semibold">Set or reset member password</h3>
+            <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+            <label className="block">Confirm password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+            <button className={secondary} disabled={busy}>Set password</button>
+          </form>
           <h3 className="font-semibold">Billing for {profile.fullName}</h3>
           <p className="mt-1 text-sm text-slate-700">The plan and admission date set the billing period. Bills due through today are generated once; open a bill below to download its PDF or record payment.</p>
           <button type="button" className={secondary + ' mt-3 mr-2'} disabled={busy} onClick={() => void change(async () => {
