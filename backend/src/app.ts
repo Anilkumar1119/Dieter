@@ -74,7 +74,7 @@ if (DATABASE_URL) {
   if (process.env.VERCEL !== '1' && process.env.REMINDER_CRON_ENABLED === 'true') {
     startReminderSchedule(database)
   }
-} else if (secure) {
+} else if (secure && process.env.VERCEL_ENV !== 'preview') {
   throw new Error('Set DATABASE_URL to enable authentication in production.')
 } else {
   app.use('/api/auth', (_request, response) => {
