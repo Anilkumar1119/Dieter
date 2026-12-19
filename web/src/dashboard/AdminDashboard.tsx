@@ -268,8 +268,8 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
             })
           }}>
             <h3 className="font-semibold">Set or reset member password</h3>
-            <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
-            <label className="block">Confirm password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+            <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+            <label className="block">Confirm password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
             <button className={secondary} disabled={busy}>Set password</button>
           </form>
           <h3 className="font-semibold">Billing for {profile.fullName}</h3>
