@@ -1,4 +1,5 @@
 import express, { type RequestHandler } from 'express'
+import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { type createAuth, memberEmail, phone, protectAccountRequests } from '../auth/routes.js'
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
@@ -265,6 +266,22 @@ export function createGymRoutes(database: PrismaClient, auth: ReturnType<typeof 
       await logChange(tx, response.locals.account.id, 'MEMBER_UPDATED', 'Member', record.id)
     }, { isolationLevel: 'Serializable' })
     response.sendStatus(204)
+  }))
+
+  admin.post('/members/:id/password', write(async (request, response) => {
+    const id = z.uuid().safeParse(request.params.id)
+    const input = z.object({ password: z.string().min(12).max(72).refine(value => Buffer.byteLength(value) <= 72) }).safeParse(request.body)
+    if (!id.success || !input.success) { fail(response, 'Use a password of at least 12 characters and at most 72 bytes.'); return }
+    const hash = await bcrypt.hash(input.data.password, 12)
+    await database.$transaction(async (tx) => {
+      const member = await tx.member.findFirst({ where: { id: id.data, archivedAt: null, user: { role: 'MEMBER' } }, select: { userId: true } })
+      if (!member) throw new Conflict('Active member not found.')
+      await tx.user.update({ where: { id: member.userId }, data: { passwordHash: hash, accountActivatedAt: new Date(), googleSubject: null } })
+      await tx.session.updateMany({ where: { userId: member.userId, revokedAt: null }, data: { revokedAt: new Date() } })
+      await tx.accountChallenge.deleteMany({ where: { userId: member.userId } })
+      await logChange(tx, response.locals.account.id, 'MEMBER_PASSWORD_SET', 'Member', id.data)
+    })
+    response.json({ message: 'Member password set.' })
   }))
 
   admin.patch('/members/:id/access', write(async (request, response) => {
