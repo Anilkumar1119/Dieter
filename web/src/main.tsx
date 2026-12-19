@@ -35,6 +35,8 @@ function App() {
   const [email, setEmail] = useState('')
   const [mode, setMode] = useState<'login' | 'activate' | 'reset'>('login')
   const [codeSent, setCodeSent] = useState(false)
+  const [retryAt, setRetryAt] = useState(0)
+  const [clock, setClock] = useState(Date.now())
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -62,7 +64,16 @@ function App() {
     const result = await request(mode === 'activate' ? '/member/activation/request' : '/member/password-reset/request', { email })
     setNotice(result.message ?? '')
     setCodeSent(true)
+    setRetryAt(Date.now() + 60_000)
+    setClock(Date.now())
   }
+
+  useEffect(() => {
+    if (!retryAt) return
+    const timer = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [retryAt])
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - clock) / 1000))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -138,8 +149,8 @@ function App() {
                 <button className={buttonClass} type="submit" disabled={busy}>
                   {busy ? 'Please wait…' : adminSignIn || mode === 'login' ? 'Sign in' : codeSent ? 'Verify and set password' : 'Email me a code'}
                 </button>
-                {!adminSignIn && mode !== 'login' && codeSent && <button type="button" disabled={busy}
-                  className="font-medium text-emerald-900 underline" onClick={() => void run(requestCode)}>Send another code</button>}
+                {!adminSignIn && mode !== 'login' && codeSent && <button type="button" disabled={busy || retrySeconds > 0}
+                  className="font-medium text-emerald-900 underline" onClick={() => void run(requestCode)}>{retrySeconds > 0 ? `Resend in ${retrySeconds}s` : 'Send another code'}</button>}
               </div>
             </form>
             {!adminSignIn && mode === 'login' && <div className="mt-6 border-t border-slate-200 pt-6">
