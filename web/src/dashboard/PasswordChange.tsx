@@ -25,8 +25,8 @@ export default function PasswordChange({ member = false }: { member?: boolean })
     {message && <p role="status" className="mt-3 text-emerald-800">{message}</p>}
     <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required className={field} /></label>
-      <label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={member ? 6 : 12} maxLength={72} required className={field} /></label>
-      <label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" minLength={member ? 6 : 12} maxLength={72} required className={field} /></label>
+      <label>New password<input name="newPassword" type="password" autoComplete="new-password" minLength={6} maxLength={72} required className={field} /></label>
+      <label>Confirm new password<input name="confirm" type="password" autoComplete="new-password" minLength={6} maxLength={72} required className={field} /></label>
       <div className="sm:self-end"><button className={primary} disabled={busy}>{busy ? 'Updating…' : 'Change password'}</button></div>
     </form>
   </details>
