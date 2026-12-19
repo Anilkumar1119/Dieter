@@ -74,11 +74,11 @@ export default function AdminSetup() {
               <input className={field} name="token" type="password" autoComplete="off" pattern="[0-9a-fA-F]{64}" minLength={64} maxLength={64} required />
             </label>
             <label className="block font-medium">New password
-              <input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />
-              <small className="mt-2 block text-sm text-slate-700">Use at least 12 characters.</small>
+              <input className={field} name="password" type="password" autoComplete="new-password" minLength={6} maxLength={72} required />
+              <small className="mt-2 block text-sm text-slate-700">Use at least 6 characters.</small>
             </label>
             <label className="block font-medium">Confirm password
-              <input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />
+              <input className={field} name="confirmPassword" type="password" autoComplete="new-password" minLength={6} maxLength={72} required />
             </label>
             <button className="rounded-xl bg-emerald-900 px-5 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
               type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create admin account'}</button>
