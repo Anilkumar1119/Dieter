@@ -33,6 +33,10 @@ export const secondary = 'rounded-lg border border-slate-300 bg-white px-4 py-2.
 export const field = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-950 disabled:bg-slate-100'
 export const cell = 'whitespace-nowrap px-3 py-3 text-left'
 
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
 export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api' + path, {
     method, signal,
@@ -40,23 +44,51 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, signa
   })
   if (response.status === 204) return undefined as T
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error ?? 'The request could not be completed.')
+  if (!response.ok) throw new ApiError(result.error ?? 'The request could not be completed.', response.status)
   return result as T
 }
 
-export function useResource<T>(url: string | null, version = 0) {
+export function useResource<T>(url: string | null, version = 0, live = false) {
   const [state, setState] = useState<{ key: string; data?: T; error?: string }>()
   const key = JSON.stringify([url, version])
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
-    api<T>(url, 'GET', undefined, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setState({ key, data }) })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ key, error: error instanceof Error ? error.message : 'Could not load records.' })
-      })
-    return () => controller.abort()
-  }, [url, key])
+    let pending = false
+    let lastStarted = 0
+    async function refresh() {
+      if (pending || controller.signal.aborted) return
+      pending = true
+      lastStarted = Date.now()
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)])
+        const data = await api<T>(url!, 'GET', undefined, signal)
+        if (!controller.signal.aborted) setState({ key, data })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          const message = error instanceof Error ? error.message : 'Could not load records.'
+          const accessDenied = error instanceof ApiError && [401, 403].includes(error.status)
+          setState((previous) => ({ key, ...(!accessDenied && previous?.key === key ? { data: previous.data } : {}), error: message }))
+        }
+      } finally {
+        pending = false
+      }
+    }
+    void refresh()
+    if (!live) return () => controller.abort()
+    function refreshVisible() {
+      if (document.visibilityState === 'visible' && Date.now() - lastStarted >= 10_000) void refresh()
+    }
+    const timer = window.setInterval(refreshVisible, 60_000)
+    window.addEventListener('focus', refreshVisible)
+    document.addEventListener('visibilitychange', refreshVisible)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshVisible)
+      document.removeEventListener('visibilitychange', refreshVisible)
+    }
+  }, [url, key, live])
   return state?.key === key ? { ...state, loading: false } : { data: undefined, error: undefined, loading: Boolean(url) }
 }
 
