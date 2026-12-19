@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
+import AuthLayout from './AuthLayout'
 import AdminDashboard from './dashboard/AdminDashboard'
 import AdminSetup from './AdminSetup'
 import AdminRecover from './AdminRecover'
@@ -107,9 +108,9 @@ function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl items-center px-5 py-10">
-      <section className="w-full rounded-3xl border border-emerald-900/15 bg-white p-6 shadow-sm sm:p-10">
-        <p className="mb-3 font-semibold text-emerald-800">Airfit</p>
+    <AuthLayout>
+      <section className="w-full">
+        <p className="eyebrow mb-3">Airfit workspace</p>
         <h1 className="text-3xl font-semibold tracking-tight text-emerald-950 sm:text-4xl">
           {checking ? 'Checking your session' : adminSignIn ? 'Admin sign in' : mode === 'activate' ? 'Activate your membership' : mode === 'reset' ? 'Reset your password' : 'Member sign in'}
         </h1>
@@ -173,7 +174,7 @@ function App() {
           </>
         )}
       </section>
-    </main>
+    </AuthLayout>
   )
 }
 
