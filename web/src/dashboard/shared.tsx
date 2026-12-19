@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { AppShell } from './AppShell'
 
 export type Plan = { id: string; name: string; amountPaise: number; intervalMonths: number; active: boolean }
 export type Profile = {
@@ -60,26 +61,7 @@ export function useResource<T>(url: string | null, version = 0) {
   return state?.key === key ? { ...state, loading: false } : { data: undefined, error: undefined, loading: Boolean(url) }
 }
 
-export function PageFrame({ title, label, children, onLogout, loggingOut, notificationBell }: {
-  title: string; label: string; children: ReactNode; notificationBell?: ReactNode; onLogout: () => void; loggingOut: boolean
-}) {
-  return (
-    <main className="mx-auto min-h-screen max-w-7xl px-4 py-5 sm:px-8 sm:py-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-emerald-950 px-5 py-6 text-white sm:px-8">
-        <div>
-          <p className="text-sm font-semibold text-emerald-200">{label}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {notificationBell}
-          <button type="button" className="rounded-lg border border-emerald-300/70 px-4 py-2.5 font-semibold text-white disabled:opacity-50"
-            onClick={onLogout} disabled={loggingOut}>{loggingOut ? 'Signing out…' : 'Sign out'}</button>
-        </div>
-      </header>
-      {children}
-    </main>
-  )
-}
+export const PageFrame = AppShell
 
 export function Status({ children }: { children: string }) {
   const style = ['Paid', 'Active'].includes(children) ? 'bg-emerald-100 text-emerald-950'
