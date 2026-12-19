@@ -45,8 +45,8 @@ export default function AdminRecover() {
       {status === 'available' && <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-5">
         <label className="block font-medium">New admin mobile number<input className={field} name="phone" type="tel" autoComplete="username" placeholder="+91 98765 43210" required /></label>
         <label className="block font-medium">Private recovery token<input className={field} name="token" type="password" autoComplete="off" pattern="[0-9a-fA-F]{64}" required /></label>
-        <label className="block font-medium">New password<input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
-        <label className="block font-medium">Confirm password<input className={field} name="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+        <label className="block font-medium">New password<input className={field} name="password" type="password" autoComplete="new-password" minLength={6} maxLength={72} required /></label>
+        <label className="block font-medium">Confirm password<input className={field} name="confirm" type="password" autoComplete="new-password" minLength={6} maxLength={72} required /></label>
         <button className="rounded-xl bg-emerald-900 px-5 py-3 font-semibold text-white disabled:opacity-50" type="submit" disabled={busy}>{busy ? 'Updating…' : 'Set new admin login'}</button>
       </form>}
       <a href="/admin/login" className="mt-6 inline-block font-medium text-emerald-900 underline">Admin sign in</a>
