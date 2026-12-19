@@ -142,10 +142,10 @@ function App() {
                   <input className={fieldClass} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
                 </label>}
                 {(mode === 'login' || codeSent) && <label className="block font-medium">{mode === 'login' ? 'Password' : 'New password'}
-                  <input className={fieldClass} name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 1 : 12} maxLength={72} required />
+                  <input className={fieldClass} name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 1 : 6} maxLength={72} required />
                 </label>}
                 {mode !== 'login' && codeSent && <label className="block font-medium">Confirm new password
-                  <input className={fieldClass} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />
+                  <input className={fieldClass} name="confirmPassword" type="password" autoComplete="new-password" minLength={6} maxLength={72} required />
                 </label>}
               </>}
               <div className="flex flex-wrap items-center gap-4">
