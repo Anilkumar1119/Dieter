@@ -1,3 +1,4 @@
+import { UiIcon } from './AppShell'
 import NotificationBell from './NotificationBell'
 import { useState, type FormEvent } from 'react'
 import PaymentForm from './PaymentForm'
@@ -129,12 +130,14 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
   const dateInputDisabled = profile && !noBills
   const editingPlan = typeof planEditor === 'object' ? planEditor : null
 
-  return <PageFrame notificationBell={<NotificationBell role="admin" />} title="Gym management" label="Admin dashboard" onLogout={onLogout} loggingOut={loggingOut}>
-    <div className="mb-5"><PasswordChange /></div>
-    <nav aria-label="Admin sections" className="mb-5 flex flex-wrap gap-2">
+  const navigation = (
+    <nav aria-label="Admin sections" className="shell-nav">
       {(['Overview', 'Members', 'Fee plans', 'Payments', 'Activity'] as const).map((item) => <button key={item} type="button"
-        className={tab === item ? primary : secondary} aria-pressed={tab === item} disabled={busy} onClick={() => switchTab(item)}>{item}</button>)}
+        className={tab === item ? "selected" : undefined} aria-pressed={tab === item} disabled={busy} onClick={() => switchTab(item)}><UiIcon name={item} />{item}</button>)}
     </nav>
+  )
+
+  return <PageFrame navigation={navigation} notificationBell={<NotificationBell role="admin" />} title="Gym management" label="Admin dashboard" onLogout={onLogout} loggingOut={loggingOut}>
     <Feedback error={error || signOutError} message={notice} />
     {tab === 'Activity' && <section className={panel}><h2 className="text-xl font-semibold">Recent activity</h2>
       <Feedback error={activity.error} loading={activity.loading} />
@@ -156,7 +159,7 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
     {tab === 'Overview' && <>
       <Feedback error={summary.error} loading={summary.loading} />
       {data && <>
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="metric-grid mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[['Current members', data.totalMembers], ['Members paid this month', data.paidThisMonth],
             ['Open bills', data.pendingBills], ['Members due in 7 days', data.upcomingDues]].map(([label, count]) => (
             <div key={label} className={panel}><p className="text-sm font-medium text-slate-700">{label}</p>
@@ -332,5 +335,6 @@ export default function AdminDashboard({ onLogout, loggingOut, error: signOutErr
         </form>
       </div>}
     </section>}
+  <div className="mt-6"><PasswordChange /></div>
   </PageFrame>
 }
