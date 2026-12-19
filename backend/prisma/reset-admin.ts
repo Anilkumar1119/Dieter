@@ -4,9 +4,9 @@ import { createDatabaseClient } from '../src/db.js'
 
 const { DATABASE_URL, ADMIN_RESET_PHONE, ADMIN_RESET_PASSWORD } = process.env
 if (!DATABASE_URL || !ADMIN_RESET_PHONE || !/^\+[1-9]\d{7,14}$/.test(ADMIN_RESET_PHONE) ||
-    !ADMIN_RESET_PASSWORD || ADMIN_RESET_PASSWORD.length < 12 ||
+    !ADMIN_RESET_PASSWORD || ADMIN_RESET_PASSWORD.length < 6 ||
     Buffer.byteLength(ADMIN_RESET_PASSWORD) > 72) {
-  throw new Error('Set DATABASE_URL, ADMIN_RESET_PHONE in international format, and ADMIN_RESET_PASSWORD (12–72 bytes).')
+  throw new Error('Set DATABASE_URL, ADMIN_RESET_PHONE in international format, and ADMIN_RESET_PASSWORD (6–72 bytes).')
 }
 
 const database = createDatabaseClient(DATABASE_URL)
