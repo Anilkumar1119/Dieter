@@ -11,17 +11,26 @@ type Account = { id: string; role: 'ADMIN' | 'MEMBER'; phone: string }
 type Result = { account?: Account; message?: string; error?: string }
 
 async function request(path: string, body?: unknown, signal?: AbortSignal): Promise<Result> {
-  const response = await fetch('/api/auth' + path, {
-    signal,
-    ...(body === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    }),
-  })
-  if (response.status === 204) return {}
-  if (path === '/me' && response.status === 401) return {}
-  const result: Result = await response.json()
-  if (!response.ok) throw new Error(result.error ?? 'Please try again.')
-  return result
+  const timeout = AbortSignal.timeout(30_000)
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+  try {
+    const response = await fetch('/api/auth' + path, {
+      signal: requestSignal,
+      ...(body === undefined ? {} : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }),
+    })
+    if (response.status === 204) return {}
+    if (path === '/me' && response.status === 401) return {}
+    const result: Result = await response.json()
+    if (!response.ok) throw new Error(result.error ?? 'Please try again.')
+    return result
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (timeout.aborted) throw new Error('The server is taking too long. Refresh to check your session before trying again.')
+    if (error instanceof TypeError) throw new Error('Could not connect to Airfit. Check your connection and try again.')
+    throw error
+  }
 }
 
 const adminSignIn = window.location.pathname === '/admin/login'
